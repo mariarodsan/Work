@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173f3b">
+  <title>Planner de empleo</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Planner de empleo, inicio">
+        <span class="brand-mark">↗</span>
+        <span>Tu búsqueda<span class="brand-sub">de empleo</span></span>
+      </a>
+      <div class="top-actions">
+        <span id="syncState" class="sync-state"><i></i> Conectando</span>
+        <button id="logoutButton" class="button button-quiet hidden" type="button">Salir</button>
+      </div>
+    </header>
+
+    <section id="loginScreen" class="login-screen hidden">
+      <div class="login-card">
+        <span class="eyebrow">TU ESPACIO DE TRABAJO</span>
+        <h1>Un paso cada vez.</h1>
+        <p>Entra para ver y actualizar tus candidaturas guardadas en Notion.</p>
+        <form id="loginForm">
+          <label for="passwordInput">Contraseña de la app</label>
+          <input id="passwordInput" type="password" autocomplete="current-password" required>
+          <button class="button button-primary full-width" type="submit">Entrar</button>
+          <p id="loginMessage" class="form-message" role="alert"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="appScreen" class="hidden">
+      <section class="welcome-row">
+        <div>
+          <p class="eyebrow">PANEL PERSONAL</p>
+          <h1>Tu búsqueda, <em>en orden.</em></h1>
+          <p class="welcome-copy">Un lugar tranquilo para seguir cada oportunidad y su próximo paso.</p>
+        </div>
+        <button id="addButton" class="button button-primary" type="button"><span aria-hidden="true">＋</span> Nueva candidatura</button>
+      </section>
+
+      <section id="stats" class="stats" aria-label="Resumen"></section>
+
+      <section class="work-area">
+        <div class="view-header">
+          <div class="view-tabs" role="tablist" aria-label="Vistas">
+            <button class="view-tab active" data-view="board" role="tab" aria-selected="true">Tablero</button>
+            <button class="view-tab" data-view="table" role="tab" aria-selected="false">Lista</button>
+            <button class="view-tab" data-view="agenda" role="tab" aria-selected="false">Agenda</button>
+          </div>
+          <div class="filters">
+            <label class="searchbox"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Buscar empresa o puesto" aria-label="Buscar"></label>
+            <select id="priorityFilter" aria-label="Filtrar por prioridad"><option value="">Todas las prioridades</option></select>
+          </div>
+        </div>
+        <div id="notice" class="notice hidden" role="status"></div>
+        <div id="content" class="content"></div>
+      </section>
+      <footer class="footer"><span>Los cambios se guardan en Notion.</span><button id="refreshButton" class="text-button" type="button">Actualizar</button></footer>
+    </section>
+  </main>
+
+  <dialog id="applicationDialog" class="modal">
+    <form id="applicationForm" method="dialog">
+      <div class="modal-head"><div><p class="eyebrow">CANDIDATURA</p><h2 id="dialogTitle">Nueva oportunidad</h2></div><button id="closeDialog" class="icon-button" type="button" aria-label="Cerrar">×</button></div>
+      <div id="formFields" class="form-fields"></div>
+      <div class="modal-actions"><button id="cancelButton" class="button button-quiet" type="button">Cancelar</button><button id="saveButton" class="button button-primary" type="submit">Guardar en Notion</button></div>
+      <p id="formMessage" class="form-message" role="alert"></p>
+    </form>
+  </dialog>
+  <script src="./app.js" defer></script>
+</body>
+</html>
