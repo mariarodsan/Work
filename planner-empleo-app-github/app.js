@@ -210,16 +210,34 @@ function statuses() {
 }
 function filteredPages() { return state.pages.filter(matches); }
 function renderBoard(pages) {
-  const root = elem('div', 'board');
-  for (const status of statuses()) {
+  const root = elem('div', 'board-section');
+  const board = elem('div', 'board');
+  const closedStatuses = ['Rechazada', 'Retirada', 'Sin respuesta'];
+  const allStatuses = statuses();
+  const visibleStatuses = [...ACTIVE_STAGES, ...allStatuses.filter((status) => !ACTIVE_STAGES.includes(status) && !closedStatuses.includes(status))];
+  for (const status of visibleStatuses) {
     const items = pages.filter((page) => statusOf(page) === status);
-    if (!items.length && !optionsFor(fieldFor('status')).includes(status) && !ACTIVE_STAGES.includes(status)) continue;
     const column = elem('section', 'column');
     const head = elem('div', 'column-head'); head.append(elem('span', 'column-title', status), elem('span', 'count', String(items.length)));
     column.append(head);
     for (const page of items) column.append(makeCard(page));
-    root.append(column);
+    board.append(column);
   }
+  root.append(board);
+  const closed = pages.filter((page) => closedStatuses.includes(statusOf(page)));
+  const group = elem('details', 'closed-board');
+  const summary = elem('summary', 'closed-summary', `Ver cerradas · ${closed.length}`);
+  group.append(summary);
+  const closedGrid = elem('div', 'closed-stages-grid');
+  for (const status of closedStatuses) {
+    const items = closed.filter((page) => statusOf(page) === status);
+    const column = elem('section', 'column closed-column');
+    const head = elem('div', 'column-head'); head.append(elem('span', 'column-title', status), elem('span', 'count', String(items.length)));
+    column.append(head);
+    for (const page of items) column.append(makeCard(page));
+    closedGrid.append(column);
+  }
+  group.append(closedGrid); root.append(group);
   if (!state.pages.length) root.replaceWith(elem('div', 'empty', 'Aún no hay candidaturas. Pulsa «Nueva candidatura» para añadir la primera.'));
   return root;
 }
@@ -369,6 +387,15 @@ $('#cancelButton').addEventListener('click', () => $('#applicationDialog').close
 $('#searchInput').addEventListener('input', render);
 $('#priorityFilter').addEventListener('change', render);
 $('#refreshButton').addEventListener('click', loadData);
+function setTheme(theme) {
+  const allowed = ['vanilla', 'green', 'blue'];
+  const selected = allowed.includes(theme) ? theme : 'vanilla';
+  document.documentElement.dataset.theme = selected;
+  localStorage.setItem('planner-theme', selected);
+  const picker = $('#themeSelect'); if (picker) picker.value = selected;
+}
+setTheme(localStorage.getItem('planner-theme') || 'vanilla');
+$('#themeSelect').addEventListener('change', (event) => setTheme(event.target.value));
 document.querySelectorAll('.view-tab').forEach((button) => button.addEventListener('click', () => {
   state.view = button.dataset.view;
   document.querySelectorAll('.view-tab').forEach((tab) => { const active = tab === button; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); });

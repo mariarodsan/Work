@@ -25,6 +25,7 @@ module.exports = async function handler(req, res) {
         pages: pages.map((page) => ({
           id: page.id,
           url: page.url,
+          createdTime: page.created_time,
           values: Object.fromEntries(schema.map((field) => [field.name, readValue(page.properties?.[field.name])])),
         })),
       });
