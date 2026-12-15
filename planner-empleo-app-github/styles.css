@@ -95,6 +95,10 @@ body{background:radial-gradient(ellipse at 86% 0%,rgba(226,237,226,.7),transpare
 .card-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
 .card-company{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
 .card-meta{margin-top:auto;padding-top:8px}
+.card-status{align-self:flex-start;margin-top:auto;padding:4px 7px;border-radius:99px;background:var(--mint);color:var(--green);font-size:9px;font-weight:650;white-space:nowrap}
+.table{min-width:940px}
+.table-link{color:var(--green2);font-weight:650;text-decoration:none;white-space:nowrap}
+.table-link:hover{text-decoration:underline}
 .closed-board{margin-top:13px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--white) 74%,var(--paper))}
 .closed-summary{padding:12px 14px;cursor:pointer;color:var(--muted);font-size:11px;font-weight:700;list-style:none}
 .closed-summary::-webkit-details-marker{display:none}

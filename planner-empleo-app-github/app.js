@@ -5,7 +5,7 @@ const ALIASES = {
   role: ['puesto', 'vacante', 'position', 'role', 'job'], next: ['próxima acción', 'proxima accion', 'next action'],
   follow: ['seguimiento', 'fecha seguimiento', 'follow-up', 'follow up'], interview: ['entrevista', 'prueba', 'entrevista o prueba', 'fecha entrevista/prueba'],
   country: ['país', 'pais', 'country'], location: ['ubicación', 'ubicacion', 'location'], modality: ['modalidad', 'work mode'],
-  offer: ['enlace oferta', 'oferta', 'job link', 'url oferta'], applied: ['fecha solicitud', 'solicitud enviada', 'applied'],
+  offer: ['url', 'enlace', 'enlace oferta', 'oferta', 'job link', 'url oferta'], applied: ['fecha solicitud', 'solicitud enviada', 'applied'],
   salary: ['salario', 'salary'], source: ['fuente', 'source'], contact: ['contacto', 'contact'], language: ['idioma oferta'],
 };
 // Form order is intentionally independent from the property order returned by Notion.
@@ -196,11 +196,7 @@ function makeCard(page) {
   button.append(elem('div', 'card-title', titleOf(page)));
   const secondary = value(page, 'company');
   if (secondary && secondary !== titleOf(page)) button.append(elem('div', 'card-company', secondary));
-  const meta = elem('div', 'card-meta');
-  const priority = priorityPill(page); if (priority) meta.append(priority);
-  const date = safeDate(value(page, 'follow') || value(page, 'interview'));
-  if (date) meta.append(elem('span', 'card-date', date));
-  if (meta.childNodes.length) button.append(meta);
+  button.append(elem('span', 'card-status', statusOf(page)));
   return button;
 }
 function statuses() {
@@ -245,11 +241,20 @@ function renderBoard(pages) {
 function renderTable(pages) {
   if (!pages.length) return elem('div', 'empty', 'No hay candidaturas para mostrar.');
   const wrap = elem('div', 'table-wrap'); const table = elem('table', 'table'); const head = elem('thead'); const row = elem('tr');
-  ['Puesto', 'Estado', 'Prioridad', 'Próxima acción', 'Fecha'].forEach((label) => row.append(elem('th', '', label)));
+  ['Puesto', 'Empresa', 'Enlace a la oferta', 'Estado', 'Prioridad', 'Próxima acción', 'Fecha'].forEach((label) => row.append(elem('th', '', label)));
   head.append(row); table.append(head); const body = elem('tbody');
   for (const page of pages) {
     const tr = elem('tr');
     const title = elem('td', 'title-cell', titleOf(page)); if (!PREVIEW_MODE) title.addEventListener('click', () => openEditor(page)); tr.append(title);
+    tr.append(elem('td', '', value(page, 'company')));
+    const urlCell = elem('td');
+    const offerUrl = safeHttpUrl(value(page, 'offer'));
+    if (offerUrl) {
+      const link = elem('a', 'table-link', 'Abrir oferta ↗');
+      link.href = offerUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      urlCell.append(link);
+    } else urlCell.textContent = '—';
+    tr.append(urlCell);
     tr.append(elem('td', '', statusOf(page)));
     const ptd = elem('td'); const pill = priorityPill(page); if (pill) ptd.append(pill); tr.append(ptd);
     tr.append(elem('td', '', value(page, 'next')));
@@ -257,6 +262,10 @@ function renderTable(pages) {
     body.append(tr);
   }
   table.append(body); wrap.append(table); return wrap;
+}
+function safeHttpUrl(raw) {
+  try { const url = new URL(String(raw || '')); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; }
+  catch { return ''; }
 }
 function renderAgenda(pages) {
   const items = pages.map((page) => ({ page, date: dateForAgenda(page), kind: value(page, 'interview') ? 'Entrevista o prueba' : 'Seguimiento' }))
@@ -295,16 +304,16 @@ async function loadData() {
   if (PREVIEW_MODE) {
     state.schema = PREVIEW_SCHEMA; state.pages = PREVIEW_PAGES;
     showApp(); $('#addButton').classList.add('hidden'); $('#dashboardAddButton').classList.add('hidden'); $('#recentAddButton').classList.add('hidden'); $('#logoutButton').classList.add('hidden');
-    setSync('Vista previa'); notice('Muestra visual con datos ficticios. La conexión con Notion se activa al publicar la app.'); render(); return;
+    setSync('Vista previa'); notice('Muestra visual con datos ficticios. La conexión con Notion se activa al publicar la app.'); render(); return true;
   }
   setSync('Sincronizando');
   try {
     const data = await request('/api/applications');
     state.schema = data.schema || []; state.pages = data.pages || [];
-    showApp(); notice(''); setSync('Conectado a Notion', 'ok'); render();
+    showApp(); notice(''); setSync('Conectado a Notion', 'ok'); render(); return true;
   } catch (error) {
-    if (error.status === 401) { showLogin(); return; }
-    showApp(); setSync('No conectado', 'bad'); notice(error.message); render();
+    if (error.status === 401) { showLogin(); return false; }
+    showApp(); setSync('No conectado', 'bad'); notice(error.message); render(); return false;
   }
 }
 function navigate(screen) {
@@ -374,8 +383,26 @@ async function saveForm(event) {
   }
   $('#saveButton').disabled = true; $('#formMessage').textContent = 'Guardando…';
   try {
-    await request('/api/applications', { method: state.editing ? 'PATCH' : 'POST', body: JSON.stringify({ ...(state.editing ? { id: state.editing.id } : {}), values }) });
-    $('#applicationDialog').close(); await loadData();
+    const saved = await request('/api/applications', { method: state.editing ? 'PATCH' : 'POST', body: JSON.stringify({ ...(state.editing ? { id: state.editing.id } : {}), values }) });
+    $('#applicationDialog').close();
+    const refreshed = await loadData();
+    if (!refreshed) { setSync('Guardado; sin confirmar', 'bad'); return; }
+    const savedPage = state.pages.find((page) => page.id === saved.id);
+    if (!savedPage) {
+      setSync('No aparece en Notion', 'bad');
+      notice('Notion aceptó el guardado, pero no encuentro la candidatura al actualizar. Pulsa «Actualizar» y vuelve a comprobar.');
+      return;
+    }
+    const missing = Object.entries(values).filter(([name, entered]) => {
+      if (entered === '' || entered === null || entered === undefined) return false;
+      return String(savedPage.values[name] ?? '').trim() !== String(entered).trim();
+    }).map(([name]) => name);
+    if (missing.length) {
+      setSync('Revisa el guardado', 'bad');
+      notice(`La candidatura aparece en Notion, pero no vuelven estos campos: ${missing.join(', ')}.`);
+      return;
+    }
+    setSync('Guardado en Notion', 'ok'); notice('');
   } catch (error) {
     $('#formMessage').textContent = error.message;
   } finally { $('#saveButton').disabled = false; }
