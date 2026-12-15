@@ -97,11 +97,12 @@ function renderStats(pages) {
     const date = value(page, 'follow');
     return date && new Date(`${date}T00:00:00`) <= today && !['Rechazada', 'Retirada', 'Sin respuesta'].includes(statusOf(page));
   });
-  const metrics = [['Activas', active.length], ['Entrevistas', interviews.length], ['Ofertas', offers.length], ['Seguimientos pendientes', due.length]];
+  const metrics = [['Activas', active.length, '↗'], ['Entrevistas', interviews.length, '✳'], ['Ofertas', offers.length, '✦'], ['Seguimientos pendientes', due.length, '◷']];
   const root = $('#stats'); root.replaceChildren();
-  for (const [label, count] of metrics) {
+  for (const [label, count, icon] of metrics) {
     const card = elem('div', 'stat');
-    card.append(elem('div', 'stat-label', label), elem('div', `stat-value ${String(count).length > 5 ? 'small' : ''}`, String(count)));
+    const top = elem('div', 'stat-top'); top.append(elem('div', 'stat-label', label), elem('span', 'stat-icon', icon));
+    card.append(top, elem('div', `stat-value ${String(count).length > 5 ? 'small' : ''}`, String(count)));
     root.append(card);
   }
 }
