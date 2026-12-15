@@ -8,6 +8,11 @@ const ALIASES = {
   offer: ['enlace oferta', 'oferta', 'job link', 'url oferta'], applied: ['fecha solicitud', 'solicitud enviada', 'applied'],
   salary: ['salario', 'salary'], source: ['fuente', 'source'], contact: ['contacto', 'contact'], language: ['idioma oferta'],
 };
+// Form order is intentionally independent from the property order returned by Notion.
+const FORM_FIELD_ORDER = [
+  'empresa', 'puesto', 'url', 'país', 'pais', 'modalidad', 'salario',
+  'cv usado', 'cover letter usado', 'prioridad', 'estado', 'candidatura',
+];
 let state = { schema: [], pages: [], view: 'board', editing: null };
 const PREVIEW_MODE = location.protocol === 'file:';
 const PREVIEW_SCHEMA = [
@@ -226,7 +231,15 @@ function openEditor(page = null) {
   $('#saveButton').textContent = page ? 'Guardar cambios' : 'Guardar en Notion';
   $('#formMessage').textContent = '';
   const fields = $('#formFields'); fields.replaceChildren();
-  const supported = state.schema.filter((field) => ['title','rich_text','url','select','status','date','number','checkbox','email','phone_number','multi_select'].includes(field.type));
+  const supported = state.schema
+    .filter((field) => ['title','rich_text','url','select','status','date','number','checkbox','email','phone_number','multi_select'].includes(field.type))
+    .map((field, index) => ({ field, index, rank: FORM_FIELD_ORDER.indexOf(normalized(field.name)) }))
+    .sort((a, b) => {
+      const rankA = a.rank < 0 ? FORM_FIELD_ORDER.length : a.rank;
+      const rankB = b.rank < 0 ? FORM_FIELD_ORDER.length : b.rank;
+      return rankA - rankB || a.index - b.index;
+    })
+    .map(({ field }) => field);
   for (const field of supported) fields.append(fieldControl(field, page?.values?.[field.name] ?? ''));
   $('#applicationDialog').showModal();
 }
