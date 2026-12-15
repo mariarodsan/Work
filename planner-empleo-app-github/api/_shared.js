@@ -134,11 +134,16 @@ async function getDataSource() {
   return notion(`/data_sources/${sourceId}`);
 }
 
-async function getAllPages(sourceId) {
+async function getAllPages(sourceId, schema = []) {
   const pages = [];
   let cursor;
+  // Notion API 2026-12-01 returns only the title property for data-source
+  // queries unless every requested property is named in filter_properties.
+  const properties = schema.map((field) => field.id || field.name);
   do {
-    const result = await notion(`/data_sources/${sourceId}/query`, {
+    const query = new URLSearchParams();
+    for (const property of properties) query.append('filter_properties', property);
+    const result = await notion(`/data_sources/${sourceId}/query?${query.toString()}`, {
       method: 'POST',
       body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }),
     });

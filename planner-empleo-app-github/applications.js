@@ -19,7 +19,7 @@ module.exports = async function handler(req, res) {
     const dataSource = await getDataSource();
     const schema = editorSchema(dataSource);
     if (req.method === 'GET') {
-      const pages = await getAllPages(dataSource.id);
+      const pages = await getAllPages(dataSource.id, schema);
       return json(res, 200, {
         schema,
         pages: pages.map((page) => ({
@@ -48,6 +48,13 @@ module.exports = async function handler(req, res) {
       if (!Object.keys(properties).length) return json(res, 400, { error: 'No hay cambios para guardar.' });
       const updated = await notion(`/pages/${pageId}`, { method: 'PATCH', body: JSON.stringify({ properties }) });
       return json(res, 200, { id: updated.id, url: updated.url });
+    }
+
+    if (req.method === 'DELETE') {
+      const pageId = String(req.body?.id || '').replace(/[^a-f0-9-]/gi, '');
+      if (!pageId) return json(res, 400, { error: 'Falta el identificador de la candidatura.' });
+      const archived = await notion(`/pages/${pageId}`, { method: 'PATCH', body: JSON.stringify({ in_trash: true }) });
+      return json(res, 200, { id: archived.id, in_trash: true });
     }
 
     return json(res, 405, { error: 'Método no permitido.' });

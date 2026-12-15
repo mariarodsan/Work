@@ -19,7 +19,7 @@ module.exports = async function handler(req, res) {
     const dataSource = await getDataSource();
     const schema = editorSchema(dataSource);
     if (req.method === 'GET') {
-      const pages = await getAllPages(dataSource.id);
+      const pages = await getAllPages(dataSource.id, schema);
       return json(res, 200, {
         schema,
         pages: pages.map((page) => ({
