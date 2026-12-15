@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173f3b">
+  <title>Planner de empleo</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Planner de empleo, inicio">
+        <span class="brand-mark">↗</span>
+        <span>Tu búsqueda<span class="brand-sub">de empleo</span></span>
+      </a>
+      <div class="top-actions">
+        <span id="syncState" class="sync-state"><i></i> Conectando</span>
+        <button id="logoutButton" class="button button-quiet hidden" type="button">Salir</button>
+      </div>
+    </header>
+
+    <nav id="mainNavigation" class="main-navigation hidden" aria-label="Secciones principales">
+      <a class="brand" href="/" aria-label="Planner de empleo, inicio">
+        <span class="brand-mark">↗</span>
+        <span>Tu búsqueda<span class="brand-sub">de empleo</span></span>
+      </a>
+      <button class="main-nav-button active" data-screen="dashboard" type="button">Panel principal</button>
+      <button class="main-nav-button" data-screen="applications" type="button">Candidaturas</button>
+      <button class="main-nav-button" data-screen="agenda" type="button">Agenda</button>
+      <label class="theme-picker" for="themeSelect"><span>Estilo</span><select id="themeSelect" aria-label="Cambiar estilo de color"><option value="vanilla">Vainilla · borgoña</option><option value="green">Verde · ciruela</option><option value="blue">Azul claro</option></select></label>
+    </nav>
+
+    <section id="loginScreen" class="login-screen hidden">
+      <div class="login-card">
+        <span class="eyebrow">TU ESPACIO DE TRABAJO</span>
+        <h1>Un paso cada vez.</h1>
+        <p>Entra para ver y actualizar tus candidaturas guardadas en Notion.</p>
+        <form id="loginForm">
+          <label for="passwordInput">Contraseña de la app</label>
+          <input id="passwordInput" type="password" autocomplete="current-password" required>
+          <button class="button button-primary full-width" type="submit">Entrar</button>
+          <p id="loginMessage" class="form-message" role="alert"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="appScreen" class="hidden">
+      <section id="dashboardScreen">
+        <section class="welcome-row dashboard-welcome">
+          <div>
+            <p id="dashboardDate" class="eyebrow">TU BÚSQUEDA, A TU RITMO</p>
+            <h1>Hola, María</h1>
+            <p class="welcome-copy">Un paso cada vez. Aquí tienes lo que merece tu atención.</p>
+          </div>
+          <button id="dashboardAddButton" class="button button-primary" type="button"><span aria-hidden="true">＋</span> Nueva candidatura</button>
+        </section>
+        <section id="stats" class="stats dashboard-stats" aria-label="Resumen"></section>
+        <section class="dashboard-grid">
+          <section class="dashboard-panel upcoming-panel">
+            <div class="dashboard-panel-head"><div><h2>Lo próximo</h2><p>Tareas y conversaciones en orden de fecha</p></div><button class="text-button" data-screen="agenda" type="button">Ver agenda →</button></div>
+            <div id="upcomingList" class="dashboard-list" aria-live="polite"></div>
+          </section>
+          <section class="dashboard-panel recent-panel">
+            <div class="dashboard-panel-head"><div><h2>Recientes</h2><p>Tus últimas candidaturas</p></div><button class="text-button" data-screen="applications" type="button">Ver todas</button></div>
+            <div id="recentList" class="recent-list" aria-live="polite"></div>
+            <button id="recentAddButton" class="recent-add" type="button">＋ Nueva candidatura</button>
+          </section>
+        </section>
+        <aside class="gentle-note"><span class="note-mark" aria-hidden="true">✓</span><div><strong>Un ritmo sostenible también cuenta.</strong><p>Tu búsqueda puede avanzar paso a paso, sin tener que hacerlo todo hoy.</p></div></aside>
+      </section>
+
+      <section id="applicationsScreen" class="hidden">
+      <section class="welcome-row applications-welcome">
+        <div>
+          <p class="eyebrow">OPORTUNIDADES</p>
+          <h1>Tus candidaturas</h1>
+          <p class="welcome-copy">Sigue cada proceso y mantén a mano el próximo paso.</p>
+        </div>
+        <button id="addButton" class="button button-primary" type="button"><span aria-hidden="true">＋</span> Nueva candidatura</button>
+      </section>
+
+      <section class="work-area">
+        <div class="view-header">
+          <div class="view-tabs" role="tablist" aria-label="Vistas">
+            <button class="view-tab active" data-view="board" role="tab" aria-selected="true">Tablero</button>
+            <button class="view-tab" data-view="table" role="tab" aria-selected="false">Lista</button>
+          </div>
+          <div class="filters">
+            <label class="searchbox"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Buscar empresa o puesto" aria-label="Buscar"></label>
+            <select id="priorityFilter" aria-label="Filtrar por prioridad"><option value="">Todas las prioridades</option></select>
+          </div>
+        </div>
+        <div id="notice" class="notice hidden" role="status"></div>
+        <div id="content" class="content"></div>
+      </section>
+      </section>
+      <section id="agendaScreen" class="hidden">
+        <section class="welcome-row applications-welcome"><div><p class="eyebrow">FECHAS Y RECORDATORIOS</p><h1>Agenda</h1><p class="welcome-copy">Entrevistas, pruebas y seguimientos próximos.</p></div></section>
+        <section class="work-area agenda-work-area"><div id="agendaContent" class="content"></div></section>
+      </section>
+      <footer class="footer"><span>Los cambios se guardan en Notion.</span><button id="refreshButton" class="text-button" type="button">Actualizar</button></footer>
+    </section>
+  </main>
+
+  <dialog id="applicationDialog" class="modal">
+    <form id="applicationForm" method="dialog">
+      <div class="modal-head"><div><p class="eyebrow">CANDIDATURA</p><h2 id="dialogTitle">Nueva oportunidad</h2></div><button id="closeDialog" class="icon-button" type="button" aria-label="Cerrar">×</button></div>
+      <div id="formFields" class="form-fields"></div>
+      <div class="modal-actions"><button id="deleteButton" class="button button-danger hidden" type="button">Eliminar candidatura</button><button id="cancelButton" class="button button-quiet" type="button">Cancelar</button><button id="saveButton" class="button button-primary" type="submit">Guardar en Notion</button></div>
+      <p id="formMessage" class="form-message" role="alert"></p>
+    </form>
+  </dialog>
+  <script src="./app.js" defer></script>
+</body>
+</html>

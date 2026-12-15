@@ -1,0 +1,457 @@
+const $ = (selector) => document.querySelector(selector);
+const ACTIVE_STAGES = ['Por revisar', 'Preparando solicitud', 'Solicitud enviada', 'Entrevista', 'Prueba', 'Oferta'];
+const ALIASES = {
+  status: ['estado', 'status', 'etapa'], priority: ['prioridad', 'priority'], company: ['empresa', 'company'],
+  role: ['puesto', 'vacante', 'position', 'role', 'job'], next: ['próxima acción', 'proxima accion', 'next action'],
+  follow: ['seguimiento', 'fecha seguimiento', 'follow-up', 'follow up'], interview: ['entrevista', 'prueba', 'entrevista o prueba', 'fecha entrevista/prueba'],
+  country: ['país', 'pais', 'country'], location: ['ubicación', 'ubicacion', 'location'], modality: ['modalidad', 'work mode'],
+  offer: ['url', 'enlace', 'enlace oferta', 'oferta', 'job link', 'url oferta'], applied: ['fecha solicitud', 'solicitud enviada', 'applied'],
+  salary: ['salario', 'salary'], source: ['fuente', 'source'], contact: ['contacto', 'contact'], language: ['idioma oferta'],
+};
+// Form order is intentionally independent from the property order returned by Notion.
+const FORM_FIELD_ORDER = [
+  'empresa', 'puesto', 'url', 'país', 'pais', 'modalidad', 'salario',
+  'cv usado', 'cover letter usado', 'prioridad', 'estado',
+];
+let state = { schema: [], pages: [], view: 'board', screen: 'dashboard', editing: null };
+const PREVIEW_MODE = location.protocol === 'file:';
+const PREVIEW_SCHEMA = [
+  { id: 'title', name: 'Candidatura', type: 'title', options: [] },
+  { id: 'company', name: 'Empresa', type: 'rich_text', options: [] },
+  { id: 'role', name: 'Puesto', type: 'rich_text', options: [] },
+  { id: 'status', name: 'Estado', type: 'status', options: ACTIVE_STAGES.concat(['Rechazada', 'Retirada', 'Sin respuesta']) },
+  { id: 'priority', name: 'Prioridad', type: 'select', options: ['Alta', 'Media', 'Baja'] },
+  { id: 'next', name: 'Próxima acción', type: 'rich_text', options: [] },
+  { id: 'follow', name: 'Seguimiento', type: 'date', options: [] },
+  { id: 'interview', name: 'Entrevista o prueba', type: 'date', options: [] },
+];
+const PREVIEW_PAGES = [
+  { id: 'demo-1', url: '', values: { Candidatura: 'Empresa ejemplo A — Product Designer', Empresa: 'Empresa ejemplo A', Puesto: 'Product Designer', Estado: 'Entrevista', Prioridad: 'Alta', 'Próxima acción': 'Preparar ejemplos de proyectos', Seguimiento: '2026-12-17', 'Entrevista o prueba': '2026-12-18' } },
+  { id: 'demo-2', url: '', values: { Candidatura: 'Cooperativa ejemplo B — UX Researcher', Empresa: 'Cooperativa ejemplo B', Puesto: 'UX Researcher', Estado: 'Solicitud enviada', Prioridad: 'Media', 'Próxima acción': 'Enviar seguimiento breve', Seguimiento: '2026-12-20', 'Entrevista o prueba': '' } },
+  { id: 'demo-3', url: '', values: { Candidatura: 'Estudio ejemplo C — Content Strategist', Empresa: 'Estudio ejemplo C', Puesto: 'Content Strategist', Estado: 'Preparando solicitud', Prioridad: 'Baja', 'Próxima acción': 'Adaptar CV en español', Seguimiento: '', 'Entrevista o prueba': '' } },
+];
+
+function normalized(s) { return String(s || '').trim().toLocaleLowerCase('es'); }
+function fieldFor(key) { const candidates = ALIASES[key] || []; return state.schema.find((f) => candidates.includes(normalized(f.name))); }
+function titleField() { return state.schema.find((f) => f.type === 'title'); }
+function value(page, key) { const field = fieldFor(key); return field ? page.values[field.name] ?? '' : ''; }
+function titleOf(page) { return String(value(page, 'role') || page.values[titleField()?.name] || 'Sin título'); }
+function statusOf(page) { return String(value(page, 'status') || 'Por revisar'); }
+function optionsFor(field) { return field?.options || []; }
+function safeDate(date) {
+  if (!date) return '';
+  const parsed = new Date(`${String(date).slice(0, 10)}T12:00:00`);
+  return Number.isNaN(parsed.getTime()) ? String(date) : new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }).format(parsed);
+}
+function dateForAgenda(page) { return value(page, 'interview') || value(page, 'follow') || ''; }
+function matches(page) {
+  const query = normalized($('#searchInput').value);
+  const priority = $('#priorityFilter').value;
+  const searchable = normalized([titleOf(page), ...Object.values(page.values)].join(' '));
+  return (!query || searchable.includes(query)) && (!priority || value(page, 'priority') === priority);
+}
+function elem(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function setSync(text, tone = '') {
+  const label = $('#syncState');
+  label.className = `sync-state ${tone}`;
+  label.lastChild.textContent = ` ${text}`;
+}
+function notice(message = '') {
+  const node = $('#notice');
+  node.textContent = message;
+  node.classList.toggle('hidden', !message);
+}
+async function request(path, options = {}) {
+  const response = await fetch(path, { credentials: 'same-origin', ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(body.error || 'No se pudo completar la acción.');
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+function showLogin() {
+  document.body.classList.remove('app-active');
+  $('#loginScreen').classList.remove('hidden');
+  $('#appScreen').classList.add('hidden');
+  $('#logoutButton').classList.add('hidden');
+  $('#mainNavigation').classList.add('hidden');
+  setSync('Sesión cerrada');
+}
+function showApp() {
+  document.body.classList.add('app-active');
+  $('#loginScreen').classList.add('hidden');
+  $('#appScreen').classList.remove('hidden');
+  $('#logoutButton').classList.remove('hidden');
+  $('#mainNavigation').classList.remove('hidden');
+}
+function priorityPill(page) {
+  const p = value(page, 'priority');
+  if (!p) return null;
+  const node = elem('span', `pill ${p === 'Alta' ? 'high' : p === 'Media' ? 'medium' : 'low'}`, p);
+  return node;
+}
+function renderStats(pages) {
+  const active = pages.filter((page) => ACTIVE_STAGES.includes(statusOf(page)));
+  const interviews = pages.filter((page) => statusOf(page) === 'Entrevista');
+  const offers = pages.filter((page) => statusOf(page) === 'Oferta');
+  const metrics = [['Candidaturas activas', active.length, '↗'], ['Entrevistas', interviews.length, '◷'], ['Ofertas', offers.length, '✦']];
+  const root = $('#stats'); root.replaceChildren();
+  for (const [label, count, icon] of metrics) {
+    const card = elem('div', 'stat');
+    const top = elem('div', 'stat-top'); top.append(elem('div', 'stat-label', label), elem('span', 'stat-icon', icon));
+    card.append(top, elem('div', `stat-value ${String(count).length > 5 ? 'small' : ''}`, String(count)));
+    root.append(card);
+  }
+}
+function dateKey(date) { return date ? String(date).slice(0, 10) : ''; }
+function dayDistance(date) {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const target = new Date(`${dateKey(date)}T00:00:00`);
+  return Math.round((target - start) / 86400000);
+}
+function dateLabel(date) {
+  if (!date) return 'Sin fecha';
+  const delta = dayDistance(date);
+  if (delta < 0) return `Vencido · ${safeDate(date)}`;
+  if (delta === 0) return `Hoy · ${safeDate(date)}`;
+  if (delta === 1) return `Mañana · ${safeDate(date)}`;
+  return safeDate(date);
+}
+function pageName(page) { return String(value(page, 'company') || titleOf(page)); }
+function pageRole(page) {
+  const role = value(page, 'role');
+  return role && role !== titleOf(page) ? role : '';
+}
+function renderUpcoming() {
+  const root = $('#upcomingList'); root.replaceChildren();
+  const items = [];
+  for (const page of state.pages) {
+    if (['Rechazada', 'Retirada'].includes(statusOf(page))) continue;
+    const interview = value(page, 'interview');
+    const follow = value(page, 'follow');
+    const next = value(page, 'next');
+    if (interview) items.push({ page, date: interview, kind: 'Entrevista o prueba', label: next || 'Entrevista o prueba' });
+    if (follow) items.push({ page, date: follow, kind: 'Seguimiento', label: next || 'Hacer seguimiento' });
+    if (!follow && !interview && next) items.push({ page, date: '', kind: 'Tarea', label: next });
+  }
+  items.sort((a, b) => {
+    if (!a.date) return b.date ? 1 : 0;
+    if (!b.date) return -1;
+    return dateKey(a.date).localeCompare(dateKey(b.date));
+  });
+  if (!items.length) {
+    root.append(elem('div', 'dashboard-empty', 'No hay tareas ni fechas próximas. Añade una próxima acción o una fecha de seguimiento a tus candidaturas.'));
+    return;
+  }
+  for (const item of items.slice(0, 3)) {
+    const row = elem('button', 'upcoming-item'); row.type = 'button';
+    const details = elem('span', 'upcoming-details');
+    details.append(elem('strong', '', item.label), elem('small', '', [pageName(item.page), pageRole(item.page)].filter(Boolean).join(' · ')));
+    row.append(elem('span', 'upcoming-date', dateLabel(item.date)), details, elem('span', `upcoming-kind ${item.kind === 'Entrevista o prueba' ? 'interview-kind' : ''}`, item.kind));
+    if (!PREVIEW_MODE) row.addEventListener('click', () => openEditor(item.page));
+    root.append(row);
+  }
+}
+function recentDate(createdTime) {
+  if (!createdTime) return '';
+  const delta = dayDistance(createdTime);
+  if (delta === 0) return 'hoy';
+  if (delta === -1) return 'ayer';
+  return safeDate(createdTime);
+}
+function renderRecent() {
+  const root = $('#recentList'); root.replaceChildren();
+  const recent = [...state.pages].sort((a, b) => String(b.createdTime || '').localeCompare(String(a.createdTime || ''))).slice(0, 3);
+  if (!recent.length) {
+    root.append(elem('div', 'dashboard-empty', 'Cuando añadas candidaturas, las verás aquí.'));
+    return;
+  }
+  for (const page of recent) {
+    const row = elem('button', 'recent-item'); row.type = 'button';
+    const company = elem('span', 'recent-company', pageName(page).trim().slice(0, 1).toLocaleUpperCase('es'));
+    const details = elem('span', 'recent-details');
+    details.append(elem('strong', '', pageName(page)), elem('small', '', pageRole(page) || statusOf(page)));
+    row.append(company, details, elem('time', 'recent-time', recentDate(page.createdTime)));
+    if (!PREVIEW_MODE) row.addEventListener('click', () => openEditor(page));
+    root.append(row);
+  }
+}
+function renderDashboard() {
+  const now = new Date();
+  $('#dashboardDate').textContent = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).format(now).toLocaleUpperCase('es');
+  renderStats(state.pages);
+  renderUpcoming();
+  renderRecent();
+}
+function makeCard(page) {
+  const button = elem('button', 'card'); button.type = 'button';
+  if (!PREVIEW_MODE) button.addEventListener('click', () => openEditor(page));
+  button.append(elem('div', 'card-title', titleOf(page)));
+  const secondary = value(page, 'company');
+  if (secondary && secondary !== titleOf(page)) button.append(elem('div', 'card-company', secondary));
+  button.append(elem('span', 'card-status', statusOf(page)));
+  return button;
+}
+function statuses() {
+  const statusField = fieldFor('status');
+  const values = optionsFor(statusField);
+  return [...new Set([...ACTIVE_STAGES, ...values, ...state.pages.map(statusOf)])];
+}
+function filteredPages() { return state.pages.filter(matches); }
+function renderBoard(pages) {
+  const root = elem('div', 'board-section');
+  const board = elem('div', 'board');
+  const closedStatuses = ['Rechazada', 'Retirada', 'Sin respuesta'];
+  const allStatuses = statuses();
+  const visibleStatuses = [...ACTIVE_STAGES, ...allStatuses.filter((status) => !ACTIVE_STAGES.includes(status) && !closedStatuses.includes(status))];
+  for (const status of visibleStatuses) {
+    const items = pages.filter((page) => statusOf(page) === status);
+    if (!items.length && ['sin empezar', 'en progreso', 'listo'].includes(normalized(status))) continue;
+    const column = elem('section', 'column');
+    const head = elem('div', 'column-head'); head.append(elem('span', 'column-title', status), elem('span', 'count', String(items.length)));
+    column.append(head);
+    for (const page of items) column.append(makeCard(page));
+    board.append(column);
+  }
+  root.append(board);
+  const closed = pages.filter((page) => closedStatuses.includes(statusOf(page)));
+  const group = elem('details', 'closed-board');
+  const summary = elem('summary', 'closed-summary', `Ver cerradas · ${closed.length}`);
+  group.append(summary);
+  const closedGrid = elem('div', 'closed-stages-grid');
+  for (const status of closedStatuses) {
+    const items = closed.filter((page) => statusOf(page) === status);
+    const column = elem('section', 'column closed-column');
+    const head = elem('div', 'column-head'); head.append(elem('span', 'column-title', status), elem('span', 'count', String(items.length)));
+    column.append(head);
+    for (const page of items) column.append(makeCard(page));
+    closedGrid.append(column);
+  }
+  group.append(closedGrid); root.append(group);
+  if (!state.pages.length) root.replaceWith(elem('div', 'empty', 'Aún no hay candidaturas. Pulsa «Nueva candidatura» para añadir la primera.'));
+  return root;
+}
+function renderTable(pages) {
+  if (!pages.length) return elem('div', 'empty', 'No hay candidaturas para mostrar.');
+  const wrap = elem('div', 'table-wrap'); const table = elem('table', 'table'); const head = elem('thead'); const row = elem('tr');
+  ['Puesto', 'Empresa', 'Enlace a la oferta', 'Estado', 'Prioridad', 'Próxima acción', 'Fecha'].forEach((label) => row.append(elem('th', '', label)));
+  head.append(row); table.append(head); const body = elem('tbody');
+  for (const page of pages) {
+    const tr = elem('tr');
+    const title = elem('td', 'title-cell', titleOf(page)); if (!PREVIEW_MODE) title.addEventListener('click', () => openEditor(page)); tr.append(title);
+    tr.append(elem('td', '', value(page, 'company')));
+    const urlCell = elem('td');
+    const offerUrl = safeHttpUrl(value(page, 'offer'));
+    if (offerUrl) {
+      const link = elem('a', 'table-link', 'Abrir oferta ↗');
+      link.href = offerUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      urlCell.append(link);
+    } else urlCell.textContent = '—';
+    tr.append(urlCell);
+    tr.append(elem('td', '', statusOf(page)));
+    const ptd = elem('td'); const pill = priorityPill(page); if (pill) ptd.append(pill); tr.append(ptd);
+    tr.append(elem('td', '', value(page, 'next')));
+    tr.append(elem('td', '', safeDate(value(page, 'follow') || value(page, 'interview'))));
+    body.append(tr);
+  }
+  table.append(body); wrap.append(table); return wrap;
+}
+function safeHttpUrl(raw) {
+  try { const url = new URL(String(raw || '')); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; }
+  catch { return ''; }
+}
+function renderAgenda(pages) {
+  const items = pages.map((page) => ({ page, date: dateForAgenda(page), kind: value(page, 'interview') ? 'Entrevista o prueba' : 'Seguimiento' }))
+    .filter((item) => item.date).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (!items.length) return elem('div', 'empty', 'Añade fechas de entrevista o seguimiento en Notion para verlas aquí.');
+  const root = elem('div', 'agenda');
+  for (const item of items) {
+    const row = elem('div', 'agenda-item');
+    row.append(elem('div', 'agenda-date', safeDate(item.date)));
+    const detail = elem('div'); detail.append(elem('div', 'agenda-name', titleOf(item.page)), elem('div', 'agenda-sub', item.kind));
+    row.append(detail); row.append(elem('span', 'pill', statusOf(item.page)));
+    if (!PREVIEW_MODE) { row.addEventListener('click', () => openEditor(item.page)); row.style.cursor = 'pointer'; } root.append(row);
+  }
+  return root;
+}
+function render() {
+  renderDashboard();
+  $('#applicationsScreen').classList.toggle('hidden', state.screen !== 'applications');
+  $('#dashboardScreen').classList.toggle('hidden', state.screen !== 'dashboard');
+  $('#agendaScreen').classList.toggle('hidden', state.screen !== 'agenda');
+  if (state.screen === 'agenda') {
+    const agenda = $('#agendaContent'); agenda.replaceChildren(renderAgenda(state.pages));
+  }
+  const pages = filteredPages();
+  const content = $('#content'); content.replaceChildren();
+  if (state.view === 'board') content.append(renderBoard(pages));
+  if (state.view === 'table') content.append(renderTable(pages));
+  if (state.view === 'agenda') content.append(renderAgenda(pages));
+  const priorities = [...new Set(state.pages.map((page) => value(page, 'priority')).filter(Boolean))];
+  const filter = $('#priorityFilter'); const current = filter.value;
+  filter.replaceChildren(new Option('Todas las prioridades', ''));
+  priorities.forEach((p) => filter.add(new Option(p, p)));
+  filter.value = priorities.includes(current) ? current : '';
+}
+async function loadData() {
+  if (PREVIEW_MODE) {
+    state.schema = PREVIEW_SCHEMA; state.pages = PREVIEW_PAGES;
+    showApp(); $('#addButton').classList.add('hidden'); $('#dashboardAddButton').classList.add('hidden'); $('#recentAddButton').classList.add('hidden'); $('#logoutButton').classList.add('hidden');
+    setSync('Vista previa'); notice('Muestra visual con datos ficticios. La conexión con Notion se activa al publicar la app.'); render(); return true;
+  }
+  setSync('Sincronizando');
+  try {
+    const data = await request('/api/applications');
+    state.schema = data.schema || []; state.pages = data.pages || [];
+    showApp(); notice(''); setSync('Conectado a Notion', 'ok'); render(); return true;
+  } catch (error) {
+    if (error.status === 401) { showLogin(); return false; }
+    showApp(); setSync('No conectado', 'bad'); notice(error.message); render(); return false;
+  }
+}
+function navigate(screen) {
+  state.screen = screen;
+  document.querySelectorAll('.main-nav-button').forEach((button) => {
+    const active = button.dataset.screen === screen;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-current', active ? 'page' : 'false');
+  });
+  render();
+}
+function fieldControl(field, currentValue = '') {
+  const wrap = elem('div', `field ${field.type === 'rich_text' || field.type === 'url' ? 'wide' : ''}`);
+  const id = `f-${field.id}`; const label = elem('label', 'field-label', field.name); label.htmlFor = id; wrap.append(label);
+  let control;
+  if (['select', 'status'].includes(field.type) && field.options.length) {
+    control = document.createElement('select'); control.append(new Option('—', ''));
+    field.options.forEach((option) => control.add(new Option(option, option)));
+    control.value = currentValue || '';
+  } else if (field.type === 'checkbox') {
+    control = document.createElement('select'); control.add(new Option('—', '')); control.add(new Option('Sí', 'true')); control.add(new Option('No', 'false'));
+    control.value = currentValue === true ? 'true' : currentValue === false || currentValue === 'false' ? 'false' : '';
+  } else {
+    control = document.createElement(field.type === 'rich_text' && (field.name.toLowerCase().includes('nota') || field.name.toLowerCase().includes('requis')) ? 'textarea' : 'input');
+    const typeMap = { date: 'date', number: 'number', url: 'url', email: 'email', phone_number: 'tel' };
+    control.type = typeMap[field.type] || 'text';
+    control.value = currentValue ?? '';
+  }
+  control.id = id; control.name = field.name;
+  if (field.type === 'title') control.required = true;
+  wrap.append(control); return wrap;
+}
+function openEditor(page = null) {
+  if (PREVIEW_MODE) return;
+  state.editing = page;
+  $('#dialogTitle').textContent = page ? 'Editar candidatura' : 'Nueva oportunidad';
+  $('#saveButton').textContent = page ? 'Guardar cambios' : 'Guardar en Notion';
+  $('#deleteButton').classList.toggle('hidden', !page);
+  $('#formMessage').textContent = '';
+  const fields = $('#formFields'); fields.replaceChildren();
+  const supported = state.schema
+    .filter((field) => ['title','rich_text','url','select','status','date','number','checkbox','email','phone_number','multi_select'].includes(field.type))
+    .filter((field) => !(field.type === 'title' && normalized(field.name) === 'candidatura' && fieldFor('role')))
+    .map((field, index) => ({ field, index, rank: FORM_FIELD_ORDER.indexOf(normalized(field.name)) }))
+    .sort((a, b) => {
+      const rankA = a.rank < 0 ? FORM_FIELD_ORDER.length : a.rank;
+      const rankB = b.rank < 0 ? FORM_FIELD_ORDER.length : b.rank;
+      return rankA - rankB || a.index - b.index;
+    })
+    .map(({ field }) => field);
+  for (const field of supported) fields.append(fieldControl(field, page?.values?.[field.name] ?? ''));
+  $('#applicationDialog').showModal();
+}
+async function saveForm(event) {
+  event.preventDefault();
+  const values = {};
+  const formData = new FormData($('#applicationForm'));
+  for (const field of state.schema) {
+    if (formData.has(field.name)) values[field.name] = formData.get(field.name);
+  }
+  const pageTitleField = titleField();
+  const roleField = fieldFor('role');
+  if (pageTitleField && normalized(pageTitleField.name) === 'candidatura' && roleField) {
+    const role = String(values[roleField.name] || '').trim();
+    if (!role) { $('#formMessage').textContent = 'Completa el puesto para guardar la candidatura.'; return; }
+    values[pageTitleField.name] = role;
+  }
+  $('#saveButton').disabled = true; $('#formMessage').textContent = 'Guardando…';
+  try {
+    const saved = await request('/api/applications', { method: state.editing ? 'PATCH' : 'POST', body: JSON.stringify({ ...(state.editing ? { id: state.editing.id } : {}), values }) });
+    $('#applicationDialog').close();
+    const refreshed = await loadData();
+    if (!refreshed) { setSync('Guardado; sin confirmar', 'bad'); return; }
+    const savedPage = state.pages.find((page) => page.id === saved.id);
+    if (!savedPage) {
+      setSync('No aparece en Notion', 'bad');
+      notice('Notion aceptó el guardado, pero no encuentro la candidatura al actualizar. Pulsa «Actualizar» y vuelve a comprobar.');
+      return;
+    }
+    const missing = Object.entries(values).filter(([name, entered]) => {
+      if (entered === '' || entered === null || entered === undefined) return false;
+      return String(savedPage.values[name] ?? '').trim() !== String(entered).trim();
+    }).map(([name]) => name);
+    if (missing.length) {
+      setSync('Revisa el guardado', 'bad');
+      notice(`La candidatura aparece en Notion, pero no vuelven estos campos: ${missing.join(', ')}.`);
+      return;
+    }
+    setSync('Guardado en Notion', 'ok'); notice('');
+  } catch (error) {
+    $('#formMessage').textContent = error.message;
+  } finally { $('#saveButton').disabled = false; }
+}
+async function deleteApplication() {
+  if (!state.editing) return;
+  const title = titleOf(state.editing);
+  if (!window.confirm(`¿Eliminar «${title}»? Se moverá a la papelera de Notion.`)) return;
+  $('#deleteButton').disabled = true;
+  $('#formMessage').textContent = 'Moviendo a la papelera…';
+  try {
+    await request('/api/applications', { method: 'DELETE', body: JSON.stringify({ id: state.editing.id }) });
+    $('#applicationDialog').close();
+    await loadData();
+    notice('Candidatura movida a la papelera de Notion.');
+  } catch (error) {
+    $('#formMessage').textContent = error.message;
+  } finally { $('#deleteButton').disabled = false; }
+}
+
+$('#loginForm').addEventListener('submit', async (event) => {
+  event.preventDefault(); $('#loginMessage').textContent = '';
+  try { await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ password: $('#passwordInput').value }) }); $('#passwordInput').value = ''; await loadData(); }
+  catch (error) { $('#loginMessage').textContent = error.message; }
+});
+$('#logoutButton').addEventListener('click', async () => { await request('/api/auth/logout', { method: 'POST', body: '{}' }); showLogin(); });
+$('#addButton').addEventListener('click', () => openEditor());
+$('#dashboardAddButton').addEventListener('click', () => openEditor());
+$('#recentAddButton').addEventListener('click', () => openEditor());
+document.querySelectorAll('[data-screen]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.screen)));
+$('#applicationForm').addEventListener('submit', saveForm);
+$('#deleteButton').addEventListener('click', deleteApplication);
+$('#closeDialog').addEventListener('click', () => $('#applicationDialog').close());
+$('#cancelButton').addEventListener('click', () => $('#applicationDialog').close());
+$('#searchInput').addEventListener('input', render);
+$('#priorityFilter').addEventListener('change', render);
+$('#refreshButton').addEventListener('click', loadData);
+function setTheme(theme) {
+  const allowed = ['vanilla', 'green', 'blue'];
+  const selected = allowed.includes(theme) ? theme : 'vanilla';
+  document.documentElement.dataset.theme = selected;
+  localStorage.setItem('planner-theme', selected);
+  const picker = $('#themeSelect'); if (picker) picker.value = selected;
+}
+setTheme(localStorage.getItem('planner-theme') || 'vanilla');
+$('#themeSelect').addEventListener('change', (event) => setTheme(event.target.value));
+document.querySelectorAll('.view-tab').forEach((button) => button.addEventListener('click', () => {
+  state.view = button.dataset.view;
+  document.querySelectorAll('.view-tab').forEach((tab) => { const active = tab === button; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); });
+  render();
+}));
+loadData();
