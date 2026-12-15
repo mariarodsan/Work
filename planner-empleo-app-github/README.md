@@ -27,9 +27,9 @@ Esta carpeta contiene los archivos de la app; todavía no está publicada ni tie
 
 ## Estructura esperada en Notion
 
-La app lee las propiedades que encuentre y genera el formulario a partir de sus tipos. Para que las vistas principales queden bien etiquetadas, conviene tener:
+La app lee las propiedades que encuentre y genera el formulario a partir de sus tipos. La propiedad obligatoria de título de Notion se mantiene oculta en el formulario y se rellena automáticamente con el valor de `Puesto`. Para que las vistas principales queden bien etiquetadas, conviene tener:
 
-- Una propiedad de título para la candidatura.
+- Una propiedad de título (Notion la requiere; la app la completa desde `Puesto`).
 - Una propiedad `Estado` de tipo Status o Select.
 - `Prioridad` (Select), `Próxima acción` (Text) y `Seguimiento` (Date).
 - Una fecha llamada `Entrevista o prueba` (Date), si quieres usar la agenda para esos eventos.
@@ -41,5 +41,6 @@ Las propiedades admitidas para editar son título, texto, URL, selección, fecha
 - La pestaña Agenda es una lista cronológica de entrevistas y seguimientos, no un calendario mensual.
 - La app no manda notificaciones; muestra las fechas guardadas en Notion.
 - Los CV y cartas se registran mediante nombres o enlaces; sus archivos siguen en Canva o en tu nube.
+- El botón «Eliminar candidatura» mueve la página a la papelera de Notion; desde Notion puedes restaurarla.
 - La conexión de Notion debe estar asociada al mismo espacio de trabajo y añadida a la página de la base.
 - Si Notion muestra un error de acceso, revisa la conexión y que el token siga vigente.

@@ -50,6 +50,13 @@ module.exports = async function handler(req, res) {
       return json(res, 200, { id: updated.id, url: updated.url });
     }
 
+    if (req.method === 'DELETE') {
+      const pageId = String(req.body?.id || '').replace(/[^a-f0-9-]/gi, '');
+      if (!pageId) return json(res, 400, { error: 'Falta el identificador de la candidatura.' });
+      const archived = await notion(`/pages/${pageId}`, { method: 'PATCH', body: JSON.stringify({ in_trash: true }) });
+      return json(res, 200, { id: archived.id, in_trash: true });
+    }
+
     return json(res, 405, { error: 'Método no permitido.' });
   } catch (error) {
     const status = error.status === 401 ? 502 : error.status === 403 ? 403 : error.status === 404 ? 404 : 502;

@@ -11,7 +11,7 @@ const ALIASES = {
 // Form order is intentionally independent from the property order returned by Notion.
 const FORM_FIELD_ORDER = [
   'empresa', 'puesto', 'url', 'país', 'pais', 'modalidad', 'salario',
-  'cv usado', 'cover letter usado', 'prioridad', 'estado', 'candidatura',
+  'cv usado', 'cover letter usado', 'prioridad', 'estado',
 ];
 let state = { schema: [], pages: [], view: 'board', screen: 'dashboard', editing: null };
 const PREVIEW_MODE = location.protocol === 'file:';
@@ -35,7 +35,7 @@ function normalized(s) { return String(s || '').trim().toLocaleLowerCase('es'); 
 function fieldFor(key) { const candidates = ALIASES[key] || []; return state.schema.find((f) => candidates.includes(normalized(f.name))); }
 function titleField() { return state.schema.find((f) => f.type === 'title'); }
 function value(page, key) { const field = fieldFor(key); return field ? page.values[field.name] ?? '' : ''; }
-function titleOf(page) { return String(page.values[titleField()?.name] || 'Sin título'); }
+function titleOf(page) { return String(value(page, 'role') || page.values[titleField()?.name] || 'Sin título'); }
 function statusOf(page) { return String(value(page, 'status') || 'Por revisar'); }
 function optionsFor(field) { return field?.options || []; }
 function safeDate(date) {
@@ -194,7 +194,7 @@ function makeCard(page) {
   const button = elem('button', 'card'); button.type = 'button';
   if (!PREVIEW_MODE) button.addEventListener('click', () => openEditor(page));
   button.append(elem('div', 'card-title', titleOf(page)));
-  const secondary = [value(page, 'company'), value(page, 'role')].filter(Boolean).join(' · ');
+  const secondary = value(page, 'company');
   if (secondary && secondary !== titleOf(page)) button.append(elem('div', 'card-company', secondary));
   const meta = elem('div', 'card-meta');
   const priority = priorityPill(page); if (priority) meta.append(priority);
@@ -217,6 +217,7 @@ function renderBoard(pages) {
   const visibleStatuses = [...ACTIVE_STAGES, ...allStatuses.filter((status) => !ACTIVE_STAGES.includes(status) && !closedStatuses.includes(status))];
   for (const status of visibleStatuses) {
     const items = pages.filter((page) => statusOf(page) === status);
+    if (!items.length && ['sin empezar', 'en progreso', 'listo'].includes(normalized(status))) continue;
     const column = elem('section', 'column');
     const head = elem('div', 'column-head'); head.append(elem('span', 'column-title', status), elem('span', 'count', String(items.length)));
     column.append(head);
@@ -244,7 +245,7 @@ function renderBoard(pages) {
 function renderTable(pages) {
   if (!pages.length) return elem('div', 'empty', 'No hay candidaturas para mostrar.');
   const wrap = elem('div', 'table-wrap'); const table = elem('table', 'table'); const head = elem('thead'); const row = elem('tr');
-  ['Candidatura', 'Estado', 'Prioridad', 'Próxima acción', 'Fecha'].forEach((label) => row.append(elem('th', '', label)));
+  ['Puesto', 'Estado', 'Prioridad', 'Próxima acción', 'Fecha'].forEach((label) => row.append(elem('th', '', label)));
   head.append(row); table.append(head); const body = elem('tbody');
   for (const page of pages) {
     const tr = elem('tr');
@@ -341,10 +342,12 @@ function openEditor(page = null) {
   state.editing = page;
   $('#dialogTitle').textContent = page ? 'Editar candidatura' : 'Nueva oportunidad';
   $('#saveButton').textContent = page ? 'Guardar cambios' : 'Guardar en Notion';
+  $('#deleteButton').classList.toggle('hidden', !page);
   $('#formMessage').textContent = '';
   const fields = $('#formFields'); fields.replaceChildren();
   const supported = state.schema
     .filter((field) => ['title','rich_text','url','select','status','date','number','checkbox','email','phone_number','multi_select'].includes(field.type))
+    .filter((field) => !(field.type === 'title' && normalized(field.name) === 'candidatura' && fieldFor('role')))
     .map((field, index) => ({ field, index, rank: FORM_FIELD_ORDER.indexOf(normalized(field.name)) }))
     .sort((a, b) => {
       const rankA = a.rank < 0 ? FORM_FIELD_ORDER.length : a.rank;
@@ -362,6 +365,13 @@ async function saveForm(event) {
   for (const field of state.schema) {
     if (formData.has(field.name)) values[field.name] = formData.get(field.name);
   }
+  const pageTitleField = titleField();
+  const roleField = fieldFor('role');
+  if (pageTitleField && normalized(pageTitleField.name) === 'candidatura' && roleField) {
+    const role = String(values[roleField.name] || '').trim();
+    if (!role) { $('#formMessage').textContent = 'Completa el puesto para guardar la candidatura.'; return; }
+    values[pageTitleField.name] = role;
+  }
   $('#saveButton').disabled = true; $('#formMessage').textContent = 'Guardando…';
   try {
     await request('/api/applications', { method: state.editing ? 'PATCH' : 'POST', body: JSON.stringify({ ...(state.editing ? { id: state.editing.id } : {}), values }) });
@@ -369,6 +379,21 @@ async function saveForm(event) {
   } catch (error) {
     $('#formMessage').textContent = error.message;
   } finally { $('#saveButton').disabled = false; }
+}
+async function deleteApplication() {
+  if (!state.editing) return;
+  const title = titleOf(state.editing);
+  if (!window.confirm(`¿Eliminar «${title}»? Se moverá a la papelera de Notion.`)) return;
+  $('#deleteButton').disabled = true;
+  $('#formMessage').textContent = 'Moviendo a la papelera…';
+  try {
+    await request('/api/applications', { method: 'DELETE', body: JSON.stringify({ id: state.editing.id }) });
+    $('#applicationDialog').close();
+    await loadData();
+    notice('Candidatura movida a la papelera de Notion.');
+  } catch (error) {
+    $('#formMessage').textContent = error.message;
+  } finally { $('#deleteButton').disabled = false; }
 }
 
 $('#loginForm').addEventListener('submit', async (event) => {
@@ -382,6 +407,7 @@ $('#dashboardAddButton').addEventListener('click', () => openEditor());
 $('#recentAddButton').addEventListener('click', () => openEditor());
 document.querySelectorAll('[data-screen]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.screen)));
 $('#applicationForm').addEventListener('submit', saveForm);
+$('#deleteButton').addEventListener('click', deleteApplication);
 $('#closeDialog').addEventListener('click', () => $('#applicationDialog').close());
 $('#cancelButton').addEventListener('click', () => $('#applicationDialog').close());
 $('#searchInput').addEventListener('input', render);
