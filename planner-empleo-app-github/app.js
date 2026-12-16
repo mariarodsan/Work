@@ -38,9 +38,10 @@ function value(page, key) { const field = fieldFor(key); return field ? page.val
 function titleOf(page) { return String(value(page, 'role') || page.values[titleField()?.name] || 'Sin título'); }
 function statusOf(page) {
   const raw = String(value(page, 'status') || 'Por revisar');
-  // Legacy progress labels are displayed as recruiting stages. Action / Buyer Deco
-  // was confirmed as submitted, so migrate its old "Listo" stage on the board.
-  if (normalized(raw) === 'listo' && normalized(value(page, 'company')) === 'action' && normalized(value(page, 'role')) === 'buyer deco') return 'Solicitud enviada';
+  // Legacy task states map to the recruiting pipeline so their cards remain visible.
+  if (normalized(raw) === 'listo') return 'Solicitud enviada';
+  if (normalized(raw) === 'en progreso') return 'Preparando solicitud';
+  if (normalized(raw) === 'sin empezar') return 'Por revisar';
   return raw;
 }
 function optionsFor(field) { return field?.options || []; }
