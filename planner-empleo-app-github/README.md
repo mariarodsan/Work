@@ -30,17 +30,17 @@ Esta carpeta contiene los archivos de la app; todavía no está publicada ni tie
 La app lee las propiedades que encuentre y genera el formulario a partir de sus tipos. La propiedad obligatoria de título de Notion se mantiene oculta en el formulario y se rellena automáticamente con el valor de `Puesto`. Para que las vistas principales queden bien etiquetadas, conviene tener:
 
 - Una propiedad de título (Notion la requiere; la app la completa desde `Puesto`).
-- Una propiedad `Estado` de tipo Status o Select.
+- Una propiedad `Etapa de candidatura` de tipo Select (Selección), con estas opciones: `Por revisar`, `Preparando solicitud`, `Solicitud enviada`, `Entrevista`, `Prueba`, `Oferta`, `Rechazada`, `Retirada` y `Sin respuesta`. Esta es la propiedad que mueve las tarjetas del tablero. La app conserva la propiedad antigua `Estado` si existe, pero no la usa para mover las candidaturas.
 - `Prioridad` (Select), `Próxima acción` (Text) y `Seguimiento` (Date).
 - Una fecha llamada `Entrevista o prueba` (Date), si quieres usar la agenda para esos eventos.
 
-Las propiedades admitidas para editar son título, texto, URL, selección, fecha, número, casilla, correo, teléfono y multiselección. Los valores vacíos se omiten al guardar para evitar borrar accidentalmente datos existentes.
+Las propiedades admitidas para editar son título, texto, URL, selección, fecha, número, casilla, correo, teléfono y multiselección. Los valores vacíos se omiten al guardar para evitar borrar accidentalmente datos existentes. El idioma de la interfaz se puede cambiar desde el selector Español / English; la preferencia queda guardada en ese navegador.
 
 ## Limitaciones de esta primera versión
 
 - La pestaña Agenda es una lista cronológica de entrevistas y seguimientos, no un calendario mensual.
 - La app no manda notificaciones; muestra las fechas guardadas en Notion.
-- Los CV y cartas se registran mediante nombres o enlaces; sus archivos siguen en Canva o en tu nube.
+- La app permite adjuntar CV y cartas PDF a la página de candidatura en Notion.
 - El botón «Eliminar candidatura» mueve la página a la papelera de Notion; desde Notion puedes restaurarla.
 - La conexión de Notion debe estar asociada al mismo espacio de trabajo y añadida a la página de la base.
 - Si Notion muestra un error de acceso, revisa la conexión y que el token siga vigente.

@@ -1,7 +1,7 @@
 const $ = (selector) => document.querySelector(selector);
 const ACTIVE_STAGES = ['Por revisar', 'Preparando solicitud', 'Solicitud enviada', 'Entrevista', 'Prueba', 'Oferta'];
 const ALIASES = {
-  status: ['estado', 'status', 'etapa'], priority: ['prioridad', 'priority'], company: ['empresa', 'company'],
+  status: ['etapa de candidatura', 'etapa', 'estado', 'status'], priority: ['prioridad', 'priority'], company: ['empresa', 'company'],
   role: ['puesto', 'vacante', 'position', 'role', 'job'], next: ['próxima acción', 'proxima accion', 'next action'],
   follow: ['seguimiento', 'fecha seguimiento', 'follow-up', 'follow up'], interview: ['entrevista', 'prueba', 'entrevista o prueba', 'fecha entrevista/prueba'],
   country: ['país', 'pais', 'country'], location: ['ubicación', 'ubicacion', 'location'], modality: ['modalidad', 'work mode'],
@@ -13,6 +13,29 @@ const FORM_FIELD_ORDER = [
   'empresa', 'puesto', 'url', 'país', 'pais', 'modalidad', 'salario',
   'cv usado', 'cover letter usado', 'prioridad', 'estado',
 ];
+const EN = {
+  'Tu búsqueda':'Your job search','de empleo':'planner','Conectando':'Connecting','Panel principal':'Dashboard','Candidaturas':'Applications','Agenda':'Agenda','Estilo':'Style','Idioma':'Language','Salir':'Log out',
+  'TU ESPACIO DE TRABAJO':'YOUR WORKSPACE','Un paso cada vez.':'One step at a time.','Entra para ver y actualizar tus candidaturas guardadas en Notion.':'Sign in to view and update your applications saved in Notion.','Contraseña de la app':'App password','Entrar':'Sign in',
+  'TU BÚSQUEDA, A TU RITMO':'YOUR SEARCH, AT YOUR PACE','Hola, María':'Hello, María','Un paso cada vez. Aquí tienes lo que merece tu atención.':'One step at a time. Here is what needs your attention.','Nueva candidatura':'New application','Lo próximo':'Coming up','Tareas y conversaciones en orden de fecha':'Tasks and conversations by date','Ver agenda →':'View agenda →','Recientes':'Recent','Tus últimas candidaturas':'Your latest applications','Ver todas':'View all','Un ritmo sostenible también cuenta.':'A sustainable pace matters too.','Tu búsqueda puede avanzar paso a paso, sin tener que hacerlo todo hoy.':'Your search can move forward one step at a time.',
+  'OPORTUNIDADES':'OPPORTUNITIES','Tus candidaturas':'Your applications','Sigue cada proceso y mantén a mano el próximo paso.':'Track each process and keep the next step close.','Tablero':'Board','Lista':'List','Buscar empresa o puesto':'Search company or role','Todas las prioridades':'All priorities','Ver cerradas':'View closed','FECHAS Y RECORDATORIOS':'DATES AND REMINDERS','Entrevistas, pruebas y seguimientos próximos.':'Upcoming interviews, assessments and follow-ups.','Los cambios se guardan en Notion.':'Changes are saved to Notion.','Actualizar':'Refresh','CANDIDATURA':'APPLICATION','Editar candidatura':'Edit application','Nueva oportunidad':'New opportunity','Eliminar candidatura':'Delete application','Cancelar':'Cancel','Guardar cambios':'Save changes','Guardar en Notion':'Save to Notion','Adjuntar CV (PDF)':'Attach CV (PDF)','Adjuntar carta de presentación (PDF)':'Attach cover letter (PDF)','Archivos adjuntos':'Attachments',
+  'Por revisar':'To review','Preparando solicitud':'Preparing application','Solicitud enviada':'Applied','Entrevista':'Interview','Prueba':'Assessment','Oferta':'Offer','Rechazada':'Rejected','Retirada':'Withdrawn','Sin respuesta':'No response','Empresa':'Company','Puesto':'Role','Enlace a la oferta':'Job link','Archivos':'Files','Estado':'Stage','Prioridad':'Priority','Próxima acción':'Next action','Fecha':'Date','Conectado a Notion':'Connected to Notion','Guardando etapa':'Saving stage','No se pudo mover':'Could not move',
+  'No hay candidaturas para mostrar.':'No applications to show.','Aún no hay candidaturas. Pulsa «Nueva candidatura» para añadir la primera.':'No applications yet. Select “New application” to add one.','No hay tareas ni fechas próximas. Añade una próxima acción o una fecha de seguimiento a tus candidaturas.':'No upcoming tasks or dates. Add a next action or follow-up date to an application.','Añade fechas de entrevista o seguimiento en Notion para verlas aquí.':'Add interview or follow-up dates in Notion to see them here.','Abrir oferta ↗':'Open job ↗','Candidaturas activas':'Active applications','Entrevistas':'Interviews','Ofertas':'Offers','Sin fecha':'No date','Vencido':'Overdue','Hoy':'Today','Mañana':'Tomorrow','hoy':'today','ayer':'yesterday','Hacer seguimiento':'Follow up','Seguimiento':'Follow-up','Tarea':'Task','Entrevista o prueba':'Interview or assessment','Cuando añadas candidaturas, las verás aquí.':'Your applications will appear here once you add them.','Editar candidatura':'Edit application','Completa el puesto para guardar la candidatura.':'Enter the role before saving this application.','Guardando…':'Saving…','Moviendo a la papelera…':'Moving to trash…','Candidatura movida a la papelera de Notion.':'Application moved to the Notion trash.','Candidatura guardada en Notion.':'Application saved to Notion.','No se pudo completar la acción.':'Could not complete the action.','Adjuntar CV (PDF)':'Attach CV (PDF)','Adjuntar carta de presentación (PDF)':'Attach cover letter (PDF)','Archivos adjuntos':'Attachments','Vainilla · borgoña':'Vanilla · burgundy','Verde · ciruela':'Green · plum','Azul claro':'Light blue',
+  'País':'Country','Pais':'Country','Modalidad':'Work mode','Salario':'Salary','Adjuntar CV':'Attach CV','Adjuntar carta':'Attach cover letter','Sí':'Yes','No':'No','Alta':'High','Media':'Medium','Baja':'Low',
+  'Para mover tarjetas, crea en Notion la propiedad «Etapa de candidatura» de tipo Selección y añade las fases del tablero.':'To move cards, create a Select property in Notion called “Etapa de candidatura” and add the board stages.','Etapa actualizada en Notion.':'Stage updated in Notion.','Crea primero la propiedad «Etapa de candidatura» (tipo Selección) en Notion; la propiedad Estado actual no admite estas fases.':'First create the “Etapa de candidatura” Select property in Notion; the current Status property does not support these stages.'
+};
+let language = localStorage.getItem('planner-language') || 'es';
+function tr(text) { return language === 'en' ? (EN[text] || text) : (Object.entries(EN).find(([, english]) => english === text)?.[0] || text); }
+function applyLanguage() {
+  document.documentElement.lang = language;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node; while ((node = walker.nextNode())) { const raw = node.nodeValue.trim(); if (raw && (EN[raw] || Object.values(EN).includes(raw))) node.nodeValue = node.nodeValue.replace(raw, tr(raw)); }
+  const select = $('#languageSelect'); if (select) select.value = language;
+  $('#searchInput').placeholder = tr('Buscar empresa o puesto');
+  $('#searchInput').setAttribute('aria-label', tr('Buscar empresa o puesto'));
+  const nav = $('#mainNavigation'); if (nav) nav.setAttribute('aria-label', language === 'en' ? 'Main sections' : 'Secciones principales');
+  const filter = $('#priorityFilter'); if (filter?.options?.length) filter.options[0].textContent = tr('Todas las prioridades');
+  if ($('#content')) render();
+}
 let state = { schema: [], pages: [], view: 'board', screen: 'dashboard', editing: null };
 const PREVIEW_MODE = location.protocol === 'file:';
 const PREVIEW_SCHEMA = [
@@ -32,12 +55,18 @@ const PREVIEW_PAGES = [
 ];
 
 function normalized(s) { return String(s || '').trim().toLocaleLowerCase('es'); }
-function fieldFor(key) { const candidates = ALIASES[key] || []; return state.schema.find((f) => candidates.includes(normalized(f.name))); }
+function fieldFor(key) {
+  const candidates = ALIASES[key] || [];
+  if (key === 'status') return state.schema.find((f) => ['etapa de candidatura','etapa'].includes(normalized(f.name)) && f.type === 'select') || state.schema.find((f) => candidates.includes(normalized(f.name)) && f.type === 'select') || state.schema.find((f) => candidates.includes(normalized(f.name)));
+  return state.schema.find((f) => candidates.includes(normalized(f.name)));
+}
 function titleField() { return state.schema.find((f) => f.type === 'title'); }
 function value(page, key) { const field = fieldFor(key); return field ? page.values[field.name] ?? '' : ''; }
 function titleOf(page) { return String(value(page, 'role') || page.values[titleField()?.name] || 'Sin título'); }
 function statusOf(page) {
-  const raw = String(value(page, 'status') || 'Por revisar');
+  const stageField = fieldFor('status');
+  const legacyField = state.schema.find((field) => ['estado','status'].includes(normalized(field.name)));
+  const raw = String((stageField && page.values[stageField.name]) || (legacyField && page.values[legacyField.name]) || 'Por revisar');
   // Legacy task states map to the recruiting pipeline so their cards remain visible.
   if (normalized(raw) === 'listo') return 'Solicitud enviada';
   if (normalized(raw) === 'en progreso') return 'Preparando solicitud';
@@ -48,7 +77,7 @@ function optionsFor(field) { return field?.options || []; }
 function safeDate(date) {
   if (!date) return '';
   const parsed = new Date(`${String(date).slice(0, 10)}T12:00:00`);
-  return Number.isNaN(parsed.getTime()) ? String(date) : new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }).format(parsed);
+  return Number.isNaN(parsed.getTime()) ? String(date) : new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'es-ES', { day: 'numeric', month: 'short' }).format(parsed);
 }
 function dateForAgenda(page) { return value(page, 'interview') || value(page, 'follow') || ''; }
 function matches(page) {
@@ -60,17 +89,17 @@ function matches(page) {
 function elem(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
+  if (text !== undefined) node.textContent = tr(text);
   return node;
 }
 function setSync(text, tone = '') {
   const label = $('#syncState');
   label.className = `sync-state ${tone}`;
-  label.lastChild.textContent = ` ${text}`;
+  label.lastChild.textContent = ` ${tr(text)}`;
 }
 function notice(message = '') {
   const node = $('#notice');
-  node.textContent = message;
+  node.textContent = tr(message);
   node.classList.toggle('hidden', !message);
 }
 async function request(path, options = {}) {
@@ -126,9 +155,9 @@ function dayDistance(date) {
 function dateLabel(date) {
   if (!date) return 'Sin fecha';
   const delta = dayDistance(date);
-  if (delta < 0) return `Vencido · ${safeDate(date)}`;
-  if (delta === 0) return `Hoy · ${safeDate(date)}`;
-  if (delta === 1) return `Mañana · ${safeDate(date)}`;
+  if (delta < 0) return `${tr('Vencido')} · ${safeDate(date)}`;
+  if (delta === 0) return `${tr('Hoy')} · ${safeDate(date)}`;
+  if (delta === 1) return `${tr('Mañana')} · ${safeDate(date)}`;
   return safeDate(date);
 }
 function pageName(page) { return String(value(page, 'company') || titleOf(page)); }
@@ -169,8 +198,8 @@ function renderUpcoming() {
 function recentDate(createdTime) {
   if (!createdTime) return '';
   const delta = dayDistance(createdTime);
-  if (delta === 0) return 'hoy';
-  if (delta === -1) return 'ayer';
+  if (delta === 0) return tr('hoy');
+  if (delta === -1) return tr('ayer');
   return safeDate(createdTime);
 }
 function renderRecent() {
@@ -192,7 +221,7 @@ function renderRecent() {
 }
 function renderDashboard() {
   const now = new Date();
-  $('#dashboardDate').textContent = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).format(now).toLocaleUpperCase('es');
+  $('#dashboardDate').textContent = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).format(now).toLocaleUpperCase(language === 'en' ? 'en' : 'es');
   renderStats(state.pages);
   renderUpcoming();
   renderRecent();
@@ -255,6 +284,8 @@ function renderBoard(pages) {
 async function moveApplication(page, status) {
   const field = fieldFor('status');
   if (!field) { notice('No encuentro la propiedad Estado en Notion.'); return; }
+  const stageField = state.schema.find((candidate) => normalized(candidate.name) === 'etapa de candidatura' && candidate.type === 'select');
+  if (!stageField) { notice('Crea primero la propiedad «Etapa de candidatura» (tipo Selección) en Notion; la propiedad Estado actual no admite estas fases.'); return; }
   try {
     setSync('Guardando etapa');
     await request('/api/applications', { method: 'PATCH', body: JSON.stringify({ id: page.id, values: { [field.name]: status } }) });
@@ -324,8 +355,8 @@ function render() {
   if (state.view === 'agenda') content.append(renderAgenda(pages));
   const priorities = [...new Set(state.pages.map((page) => value(page, 'priority')).filter(Boolean))];
   const filter = $('#priorityFilter'); const current = filter.value;
-  filter.replaceChildren(new Option('Todas las prioridades', ''));
-  priorities.forEach((p) => filter.add(new Option(p, p)));
+  filter.replaceChildren(new Option(tr('Todas las prioridades'), ''));
+  priorities.forEach((p) => filter.add(new Option(tr(p), p)));
   filter.value = priorities.includes(current) ? current : '';
 }
 async function loadData() {
@@ -359,10 +390,10 @@ function fieldControl(field, currentValue = '') {
   let control;
   if (['select', 'status'].includes(field.type) && field.options.length) {
     control = document.createElement('select'); control.append(new Option('—', ''));
-    field.options.forEach((option) => control.add(new Option(option, option)));
+    field.options.forEach((option) => control.add(new Option(tr(option), option)));
     control.value = currentValue || '';
   } else if (field.type === 'checkbox') {
-    control = document.createElement('select'); control.add(new Option('—', '')); control.add(new Option('Sí', 'true')); control.add(new Option('No', 'false'));
+    control = document.createElement('select'); control.add(new Option('—', '')); control.add(new Option(tr('Sí'), 'true')); control.add(new Option(tr('No'), 'false'));
     control.value = currentValue === true ? 'true' : currentValue === false || currentValue === 'false' ? 'false' : '';
   } else {
     control = document.createElement(field.type === 'rich_text' && (field.name.toLowerCase().includes('nota') || field.name.toLowerCase().includes('requis')) ? 'textarea' : 'input');
@@ -385,6 +416,7 @@ function openEditor(page = null) {
   const supported = state.schema
     .filter((field) => ['title','rich_text','url','select','status','date','number','checkbox','email','phone_number','multi_select'].includes(field.type))
     .filter((field) => !['cv usado','cover letter usado','adjuntar cv','adjuntar cover letter','adjuntar carta'].includes(normalized(field.name)))
+    .filter((field) => !(state.schema.some((candidate) => normalized(candidate.name) === 'etapa de candidatura' && candidate.type === 'select') && ['estado','status'].includes(normalized(field.name))))
     .filter((field) => !(field.type === 'title' && normalized(field.name) === 'candidatura' && fieldFor('role')))
     .map((field, index) => ({ field, index, rank: FORM_FIELD_ORDER.indexOf(normalized(field.name)) }))
     .sort((a, b) => {
@@ -498,6 +530,9 @@ function setTheme(theme) {
 }
 setTheme(localStorage.getItem('planner-theme') || 'vanilla');
 $('#themeSelect').addEventListener('change', (event) => setTheme(event.target.value));
+language = localStorage.getItem('planner-language') || 'es';
+$('#languageSelect').addEventListener('change', (event) => { language = event.target.value === 'en' ? 'en' : 'es'; localStorage.setItem('planner-language', language); applyLanguage(); });
+applyLanguage();
 document.querySelectorAll('.view-tab').forEach((button) => button.addEventListener('click', () => {
   state.view = button.dataset.view;
   document.querySelectorAll('.view-tab').forEach((tab) => { const active = tab === button; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); });
