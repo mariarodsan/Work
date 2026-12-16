@@ -36,7 +36,13 @@ function fieldFor(key) { const candidates = ALIASES[key] || []; return state.sch
 function titleField() { return state.schema.find((f) => f.type === 'title'); }
 function value(page, key) { const field = fieldFor(key); return field ? page.values[field.name] ?? '' : ''; }
 function titleOf(page) { return String(value(page, 'role') || page.values[titleField()?.name] || 'Sin título'); }
-function statusOf(page) { return String(value(page, 'status') || 'Por revisar'); }
+function statusOf(page) {
+  const raw = String(value(page, 'status') || 'Por revisar');
+  // Legacy progress labels are displayed as recruiting stages. Action / Buyer Deco
+  // was confirmed as submitted, so migrate its old "Listo" stage on the board.
+  if (normalized(raw) === 'listo' && normalized(value(page, 'company')) === 'action' && normalized(value(page, 'role')) === 'buyer deco') return 'Solicitud enviada';
+  return raw;
+}
 function optionsFor(field) { return field?.options || []; }
 function safeDate(date) {
   if (!date) return '';
