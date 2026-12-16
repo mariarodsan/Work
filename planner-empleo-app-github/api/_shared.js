@@ -133,7 +133,17 @@ async function getDataSource() {
   if (!sources.length) throw new Error('No encontré una fuente de datos en esa base. Comprueba que compartiste la base correcta con la conexión.');
   const details = await Promise.all(sources.map((source) => notion(`/data_sources/${source.id}`)));
   const score = (source) => Object.keys(source.properties || {}).reduce((total, name) => total + (['empresa','company','puesto','position','url'].includes(name.trim().toLocaleLowerCase('es')) ? 1 : 0), 0);
-  return details.sort((a, b) => score(b) - score(a))[0];
+  const ranked = details.sort((a, b) => score(b) - score(a));
+  // A database can contain more than one data source. Prefer the one that
+  // actually contains rows, even when another source has a similar schema.
+  for (const source of ranked) {
+    const result = await notion(`/data_sources/${source.id}/query`, {
+      method: 'POST',
+      body: JSON.stringify({ page_size: 1 }),
+    });
+    if (result.results?.length) return source;
+  }
+  return ranked[0];
 }
 
 async function getAllPages(sourceId, schema = []) {
