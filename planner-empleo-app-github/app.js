@@ -258,7 +258,7 @@ async function moveApplication(page, status) {
 function renderTable(pages) {
   if (!pages.length) return elem('div', 'empty', 'No hay candidaturas para mostrar.');
   const wrap = elem('div', 'table-wrap'); const table = elem('table', 'table'); const head = elem('thead'); const row = elem('tr');
-  ['Puesto', 'Empresa', 'Enlace a la oferta', 'Estado', 'Prioridad', 'Próxima acción', 'Fecha'].forEach((label) => row.append(elem('th', '', label)));
+  ['Puesto', 'Empresa', 'Enlace a la oferta', 'Archivos', 'Estado', 'Prioridad', 'Próxima acción', 'Fecha'].forEach((label) => row.append(elem('th', '', label)));
   head.append(row); table.append(head); const body = elem('tbody');
   for (const page of pages) {
     const tr = elem('tr');
@@ -272,6 +272,10 @@ function renderTable(pages) {
       urlCell.append(link);
     } else urlCell.textContent = '—';
     tr.append(urlCell);
+    const filesCell = elem('td');
+    for (const file of page.attachments || []) { const link = elem('a', 'table-link', file.name); link.href = file.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; filesCell.append(link, document.createElement('br')); }
+    if (!page.attachments?.length) filesCell.textContent = '—';
+    tr.append(filesCell);
     tr.append(elem('td', '', statusOf(page)));
     const ptd = elem('td'); const pill = priorityPill(page); if (pill) ptd.append(pill); tr.append(ptd);
     tr.append(elem('td', '', value(page, 'next')));
@@ -373,6 +377,7 @@ function openEditor(page = null) {
   const fields = $('#formFields'); fields.replaceChildren();
   const supported = state.schema
     .filter((field) => ['title','rich_text','url','select','status','date','number','checkbox','email','phone_number','multi_select'].includes(field.type))
+    .filter((field) => !['cv usado','cover letter usado','adjuntar cv','adjuntar cover letter','adjuntar carta'].includes(normalized(field.name)))
     .filter((field) => !(field.type === 'title' && normalized(field.name) === 'candidatura' && fieldFor('role')))
     .map((field, index) => ({ field, index, rank: FORM_FIELD_ORDER.indexOf(normalized(field.name)) }))
     .sort((a, b) => {
@@ -386,6 +391,11 @@ function openEditor(page = null) {
   for (const [key, label] of [['cv','Adjuntar CV (PDF)'],['letter','Adjuntar carta de presentación (PDF)']]) {
     const wrap = elem('div', 'field wide'); const input = document.createElement('input'); input.type = 'file'; input.accept = 'application/pdf,.pdf'; input.id = `attach-${key}`;
     wrap.append(elem('label','field-label',label), input); attachments.append(wrap);
+  }
+  if (page?.attachments?.length) {
+    const wrap = elem('div', 'field wide'); wrap.append(elem('div', 'field-label', 'Archivos adjuntos'));
+    for (const file of page.attachments) { const link = elem('a', 'table-link', file.name); link.href = file.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; wrap.append(link); }
+    attachments.append(wrap);
   }
   $('#applicationDialog').showModal();
 }

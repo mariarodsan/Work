@@ -22,9 +22,6 @@ module.exports = async function handler(req, res) {
       const sentResponse = await fetch(`https://api.notion.com/v1/file_uploads/${upload.id}/send`, { method: 'POST', headers: notionHeaders, body: form });
       const sent = await sentResponse.json();
       if (!sentResponse.ok) throw new Error(sent.message || 'Notion no pudo recibir el archivo.');
-      const completeResponse = await fetch(`https://api.notion.com/v1/file_uploads/${upload.id}/complete`, { method: 'POST', headers: { ...notionHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
-      const complete = await completeResponse.json();
-      if (!completeResponse.ok) throw new Error(complete.message || 'Notion no pudo completar la carga.');
       blocks.push({ object: 'block', type: 'file', file: { type: 'file_upload', file_upload: { id: upload.id }, name: item.filename } });
     }
     if (blocks.length) {

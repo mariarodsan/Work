@@ -20,12 +20,23 @@ module.exports = async function handler(req, res) {
     const schema = editorSchema(dataSource);
     if (req.method === 'GET') {
       const pages = await getAllPages(dataSource.id, schema);
+      const withAttachments = await Promise.all(pages.map(async (page) => {
+        try {
+          const children = await notion(`/blocks/${page.id}/children?page_size=100`);
+          const attachments = (children.results || []).filter((block) => ['file','pdf'].includes(block.type)).map((block) => {
+            const file = block[block.type] || {};
+            return { name: file.name || 'Archivo adjunto', url: file.file?.url || file.url || file.external?.url || '', type: block.type };
+          }).filter((file) => file.url);
+          return { ...page, attachments };
+        } catch { return { ...page, attachments: [] }; }
+      }));
       return json(res, 200, {
         schema,
-        pages: pages.map((page) => ({
+        pages: withAttachments.map((page) => ({
           id: page.id,
           url: page.url,
           createdTime: page.created_time,
+          attachments: page.attachments,
           values: Object.fromEntries(schema.map((field) => [field.name, readValue(page.properties?.[field.name])])),
         })),
       });
