@@ -192,6 +192,11 @@ function renderDashboard() {
 }
 function makeCard(page) {
   const button = elem('button', 'card'); button.type = 'button';
+  button.draggable = !PREVIEW_MODE;
+  if (!PREVIEW_MODE) {
+    button.addEventListener('dragstart', (event) => { event.dataTransfer.setData('text/plain', page.id); event.dataTransfer.effectAllowed = 'move'; button.classList.add('dragging'); });
+    button.addEventListener('dragend', () => button.classList.remove('dragging'));
+  }
   if (!PREVIEW_MODE) button.addEventListener('click', () => openEditor(page));
   button.append(elem('div', 'card-title', titleOf(page)));
   const secondary = value(page, 'company');
@@ -209,12 +214,14 @@ function renderBoard(pages) {
   const root = elem('div', 'board-section');
   const board = elem('div', 'board');
   const closedStatuses = ['Rechazada', 'Retirada', 'Sin respuesta'];
-  const allStatuses = statuses();
-  const visibleStatuses = [...ACTIVE_STAGES, ...allStatuses.filter((status) => !ACTIVE_STAGES.includes(status) && !closedStatuses.includes(status))];
+  const visibleStatuses = ACTIVE_STAGES;
   for (const status of visibleStatuses) {
     const items = pages.filter((page) => statusOf(page) === status);
     if (!items.length && ['sin empezar', 'en progreso', 'listo'].includes(normalized(status))) continue;
     const column = elem('section', 'column');
+    column.addEventListener('dragover', (event) => { event.preventDefault(); column.classList.add('drop-target'); });
+    column.addEventListener('dragleave', (event) => { if (!column.contains(event.relatedTarget)) column.classList.remove('drop-target'); });
+    column.addEventListener('drop', async (event) => { event.preventDefault(); column.classList.remove('drop-target'); const id = event.dataTransfer.getData('text/plain'); const page = state.pages.find((item) => item.id === id); if (page && statusOf(page) !== status) await moveApplication(page, status); });
     const head = elem('div', 'column-head'); head.append(elem('span', 'column-title', status), elem('span', 'count', String(items.length)));
     column.append(head);
     for (const page of items) column.append(makeCard(page));
@@ -237,6 +244,16 @@ function renderBoard(pages) {
   group.append(closedGrid); root.append(group);
   if (!state.pages.length) root.replaceWith(elem('div', 'empty', 'Aún no hay candidaturas. Pulsa «Nueva candidatura» para añadir la primera.'));
   return root;
+}
+async function moveApplication(page, status) {
+  const field = fieldFor('status');
+  if (!field) { notice('No encuentro la propiedad Estado en Notion.'); return; }
+  try {
+    setSync('Guardando etapa');
+    await request('/api/applications', { method: 'PATCH', body: JSON.stringify({ id: page.id, values: { [field.name]: status } }) });
+    await loadData();
+    notice('Etapa actualizada en Notion.');
+  } catch (error) { setSync('No se pudo mover', 'bad'); notice(`No se guardó el cambio a «${status}»: ${error.message}`); }
 }
 function renderTable(pages) {
   if (!pages.length) return elem('div', 'empty', 'No hay candidaturas para mostrar.');
@@ -365,6 +382,11 @@ function openEditor(page = null) {
     })
     .map(({ field }) => field);
   for (const field of supported) fields.append(fieldControl(field, page?.values?.[field.name] ?? ''));
+  const attachments = $('#attachmentFields'); attachments.replaceChildren();
+  for (const [key, label] of [['cv','Adjuntar CV (PDF)'],['letter','Adjuntar carta de presentación (PDF)']]) {
+    const wrap = elem('div', 'field wide'); const input = document.createElement('input'); input.type = 'file'; input.accept = 'application/pdf,.pdf'; input.id = `attach-${key}`;
+    wrap.append(elem('label','field-label',label), input); attachments.append(wrap);
+  }
   $('#applicationDialog').showModal();
 }
 async function saveForm(event) {
@@ -384,6 +406,16 @@ async function saveForm(event) {
   $('#saveButton').disabled = true; $('#formMessage').textContent = 'Guardando…';
   try {
     const saved = await request('/api/applications', { method: state.editing ? 'PATCH' : 'POST', body: JSON.stringify({ ...(state.editing ? { id: state.editing.id } : {}), values }) });
+    const attachments = [];
+    for (const [key, label] of [['cv','CV'],['letter','Carta']]) {
+      const file = $(`#attach-${key}`).files[0];
+      if (file) {
+        if (file.size > 2000000) throw new Error(`${label}: el PDF supera el límite de 2 MB.`);
+        const base64 = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = reject; reader.readAsDataURL(file); });
+        attachments.push({ filename: file.name, contentType: file.type || 'application/pdf', base64 });
+      }
+    }
+    if (attachments.length) await request('/api/attachments', { method: 'POST', body: JSON.stringify({ id: saved.id, attachments }) });
     $('#applicationDialog').close();
     const refreshed = await loadData();
     if (!refreshed) { setSync('Guardado; sin confirmar', 'bad'); return; }
