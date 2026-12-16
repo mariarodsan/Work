@@ -37,7 +37,7 @@ module.exports = async function handler(req, res) {
           url: page.url,
           createdTime: page.created_time,
           attachments: page.attachments,
-          values: Object.fromEntries(schema.map((field) => [field.name, readValue(page.properties?.[field.name])])),
+          values: Object.fromEntries(schema.map((field) => [field.name, readValue(page.properties?.[field.name] ?? page.properties?.[field.id])])),
         })),
       });
     }

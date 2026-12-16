@@ -129,9 +129,11 @@ function toNotionProperty(field, value) {
 
 async function getDataSource() {
   const database = await notion(`/databases/${process.env.NOTION_DATABASE_ID}`);
-  const sourceId = database.data_sources?.[0]?.id;
-  if (!sourceId) throw new Error('No encontré una fuente de datos en esa base. Comprueba que compartiste la base correcta con la conexión.');
-  return notion(`/data_sources/${sourceId}`);
+  const sources = database.data_sources || [];
+  if (!sources.length) throw new Error('No encontré una fuente de datos en esa base. Comprueba que compartiste la base correcta con la conexión.');
+  const details = await Promise.all(sources.map((source) => notion(`/data_sources/${source.id}`)));
+  const score = (source) => Object.keys(source.properties || {}).reduce((total, name) => total + (['empresa','company','puesto','position','url'].includes(name.trim().toLocaleLowerCase('es')) ? 1 : 0), 0);
+  return details.sort((a, b) => score(b) - score(a))[0];
 }
 
 async function getAllPages(sourceId, schema = []) {
@@ -139,7 +141,7 @@ async function getAllPages(sourceId, schema = []) {
   let cursor;
   // Notion API 2026-12-01 returns only the title property for data-source
   // queries unless every requested property is named in filter_properties.
-  const properties = schema.map((field) => field.id || field.name);
+  const properties = schema.map((field) => field.name);
   do {
     const query = new URLSearchParams();
     for (const property of properties) query.append('filter_properties', property);
