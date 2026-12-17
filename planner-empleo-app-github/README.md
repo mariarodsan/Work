@@ -20,6 +20,7 @@ Esta carpeta contiene los archivos de la app; todavía no está publicada ni tie
    - `SESSION_SECRET`: valor aleatorio privado de al menos 32 caracteres.
    - `NOTION_API_TOKEN`: el token de API de tu conexión interna de Notion.
    - `NOTION_DATABASE_ID`: `43611c371ac980ccbb86e8cbc5999e39`.
+   - `NOTION_TASKS_DATABASE_ID`: `43911c371ac98061879bf4f16a5052ec` (base `Tareas pendientes`).
 
 4. Publica el proyecto. El alojamiento generará una URL. Abre esa URL, introduce `APP_PASSWORD` y comprueba que carga la base.
 
@@ -31,6 +32,7 @@ La app lee las propiedades que encuentre y genera el formulario a partir de sus 
 
 - Una propiedad de título (Notion la requiere; la app la completa desde `Puesto`).
 - Una propiedad `Etapa de candidatura` de tipo Select (Selección), con estas opciones: `Por revisar`, `Preparando solicitud`, `Solicitud enviada`, `Entrevista`, `Prueba`, `Oferta`, `Rechazada`, `Retirada` y `Sin respuesta`. Esta es la propiedad que mueve las tarjetas del tablero. La app conserva la propiedad antigua `Estado` si existe, pero no la usa para mover las candidaturas.
+- La base `Tareas pendientes` debe incluir `Tarea` (título), `Candidatura` (relación con `Búsqueda de Trabajo`), `Fecha` (Date) y `Hecha` (Checkbox). Comparte ambas bases con la conexión interna de Notion.
 - `Prioridad` (Select), `Próxima acción` (Text) y `Seguimiento` (Date).
 - Una fecha llamada `Entrevista o prueba` (Date), si quieres usar la agenda para esos eventos.
 

@@ -21,6 +21,7 @@ const EN = {
   'Por revisar':'To review','Preparando solicitud':'Preparing application','Solicitud enviada':'Applied','Entrevista':'Interview','Prueba':'Assessment','Oferta':'Offer','Rechazada':'Rejected','Retirada':'Withdrawn','Sin respuesta':'No response','Empresa':'Company','Puesto':'Role','Enlace a la oferta':'Job link','Archivos':'Files','Estado':'Stage','Prioridad':'Priority','Próxima acción':'Next action','Fecha':'Date','Conectado a Notion':'Connected to Notion','Guardando etapa':'Saving stage','No se pudo mover':'Could not move',
   'No hay candidaturas para mostrar.':'No applications to show.','Aún no hay candidaturas. Pulsa «Nueva candidatura» para añadir la primera.':'No applications yet. Select “New application” to add one.','No hay tareas ni fechas próximas. Añade una próxima acción o una fecha de seguimiento a tus candidaturas.':'No upcoming tasks or dates. Add a next action or follow-up date to an application.','Añade fechas de entrevista o seguimiento en Notion para verlas aquí.':'Add interview or follow-up dates in Notion to see them here.','Abrir oferta ↗':'Open job ↗','Candidaturas activas':'Active applications','Entrevistas':'Interviews','Ofertas':'Offers','Sin fecha':'No date','Vencido':'Overdue','Hoy':'Today','Mañana':'Tomorrow','hoy':'today','ayer':'yesterday','Hacer seguimiento':'Follow up','Seguimiento':'Follow-up','Tarea':'Task','Entrevista o prueba':'Interview or assessment','Cuando añadas candidaturas, las verás aquí.':'Your applications will appear here once you add them.','Editar candidatura':'Edit application','Completa el puesto para guardar la candidatura.':'Enter the role before saving this application.','Guardando…':'Saving…','Moviendo a la papelera…':'Moving to trash…','Candidatura movida a la papelera de Notion.':'Application moved to the Notion trash.','Candidatura guardada en Notion.':'Application saved to Notion.','No se pudo completar la acción.':'Could not complete the action.','Adjuntar CV (PDF)':'Attach CV (PDF)','Adjuntar carta de presentación (PDF)':'Attach cover letter (PDF)','Archivos adjuntos':'Attachments','Vainilla · borgoña':'Vanilla · burgundy','Verde · ciruela':'Green · plum','Azul claro':'Light blue',
   'País':'Country','Pais':'Country','Modalidad':'Work mode','Salario':'Salary','Adjuntar CV':'Attach CV','Adjuntar carta':'Attach cover letter','Sí':'Yes','No':'No','Alta':'High','Media':'Medium','Baja':'Low',
+  'Checklist de tareas':'Task checklist','Añadir tarea':'Add a task','Añadir':'Add','Aún no has añadido tareas.':'You have not added any tasks yet.','Tarea pendiente':'Pending task',
   'Para mover tarjetas, crea en Notion la propiedad «Etapa de candidatura» de tipo Selección y añade las fases del tablero.':'To move cards, create a Select property in Notion called “Etapa de candidatura” and add the board stages.','Etapa actualizada en Notion.':'Stage updated in Notion.','Crea primero la propiedad «Etapa de candidatura» (tipo Selección) en Notion; la propiedad Estado actual no admite estas fases.':'First create the “Etapa de candidatura” Select property in Notion; the current Status property does not support these stages.'
 };
 let language = localStorage.getItem('planner-language') || 'es';
@@ -36,7 +37,7 @@ function applyLanguage() {
   const filter = $('#priorityFilter'); if (filter?.options?.length) filter.options[0].textContent = tr('Todas las prioridades');
   if ($('#content')) render();
 }
-let state = { schema: [], pages: [], view: 'board', screen: 'dashboard', editing: null };
+let state = { schema: [], pages: [], tasks: [], taskError: '', view: 'board', screen: 'dashboard', editing: null };
 const PREVIEW_MODE = location.protocol === 'file:';
 const PREVIEW_SCHEMA = [
   { id: 'title', name: 'Candidatura', type: 'title', options: [] },
@@ -168,6 +169,10 @@ function pageRole(page) {
 function renderUpcoming() {
   const root = $('#upcomingList'); root.replaceChildren();
   const items = [];
+  for (const task of state.tasks.filter((item) => !item.done && item.date)) {
+    const page = state.pages.find((item) => item.id === task.applicationId);
+    if (page) items.push({ page, date: task.date, kind: 'Tarea pendiente', label: task.title, task });
+  }
   for (const page of state.pages) {
     if (['Rechazada', 'Retirada'].includes(statusOf(page))) continue;
     const interview = value(page, 'interview');
@@ -369,7 +374,8 @@ async function loadData() {
   try {
     const data = await request('/api/applications');
     state.schema = data.schema || []; state.pages = data.pages || [];
-    showApp(); notice(''); setSync('Conectado a Notion', 'ok'); render(); return true;
+    try { state.tasks = (await request('/api/tasks')).tasks || []; state.taskError = ''; } catch (taskError) { state.tasks = []; state.taskError = taskError.message; }
+    showApp(); notice(state.taskError); setSync('Conectado a Notion', 'ok'); render(); return true;
   } catch (error) {
     if (error.status === 401) { showLogin(); return false; }
     showApp(); setSync('No conectado', 'bad'); notice(error.message); render(); return false;
@@ -413,6 +419,8 @@ function openEditor(page = null) {
   $('#deleteButton').classList.toggle('hidden', !page);
   $('#formMessage').textContent = '';
   const fields = $('#formFields'); fields.replaceChildren();
+  const taskArea = $('#taskChecklist'); taskArea.replaceChildren(); taskArea.classList.toggle('hidden', !page);
+  if (page) renderTaskChecklist(page);
   const supported = state.schema
     .filter((field) => ['title','rich_text','url','select','status','date','number','checkbox','email','phone_number','multi_select'].includes(field.type))
     .filter((field) => !['cv usado','cover letter usado','adjuntar cv','adjuntar cover letter','adjuntar carta'].includes(normalized(field.name)))
@@ -437,6 +445,32 @@ function openEditor(page = null) {
     attachments.append(wrap);
   }
   $('#applicationDialog').showModal();
+}
+function renderTaskChecklist(page) {
+  const area = $('#taskChecklist');
+  area.replaceChildren(elem('h3', '', 'Checklist de tareas'));
+  const form = elem('div', 'task-add-form');
+  const title = document.createElement('input'); title.name = 'taskTitle'; title.placeholder = 'Añadir tarea'; title.required = true;
+  const date = document.createElement('input'); date.name = 'taskDate'; date.type = 'date'; date.required = true;
+  const add = elem('button', 'button button-primary', 'Añadir'); add.type = 'button';
+  add.addEventListener('click', async () => {
+    const taskTitle = title.value.trim(); const taskDate = date.value;
+    if (!taskTitle || !taskDate) { (taskTitle ? date : title).focus(); return; }
+    add.disabled = true;
+    try { await request('/api/tasks', { method: 'POST', body: JSON.stringify({ applicationId: page.id, title: taskTitle, date: taskDate }) }); await loadData(); renderTaskChecklist(state.pages.find((item) => item.id === page.id) || page); }
+    catch (error) { notice(error.message); }
+    finally { add.disabled = false; }
+  });
+  form.append(title, date, add); area.append(form);
+  const tasks = state.tasks.filter((item) => item.applicationId === page.id).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const list = elem('div', 'task-list');
+  if (!tasks.length) list.append(elem('p', 'task-empty', 'Aún no has añadido tareas.'));
+  for (const task of tasks) {
+    const row = elem('label', `task-row${task.done ? ' is-done' : ''}`); const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = task.done;
+    checkbox.addEventListener('change', async () => { checkbox.disabled = true; try { await request('/api/tasks', { method: 'PATCH', body: JSON.stringify({ id: task.id, done: checkbox.checked }) }); await loadData(); renderTaskChecklist(state.pages.find((item) => item.id === page.id) || page); } catch (error) { checkbox.checked = !checkbox.checked; notice(error.message); checkbox.disabled = false; } });
+    row.append(checkbox, elem('span', 'task-label', task.title), elem('time', 'task-date', safeDate(task.date))); list.append(row);
+  }
+  area.append(list);
 }
 async function saveForm(event) {
   event.preventDefault();

@@ -127,8 +127,8 @@ function toNotionProperty(field, value) {
   }
 }
 
-async function getDataSource() {
-  const database = await notion(`/databases/${process.env.NOTION_DATABASE_ID}`);
+async function getDataSource(databaseId = process.env.NOTION_DATABASE_ID) {
+  const database = await notion(`/databases/${databaseId}`);
   const sources = database.data_sources || [];
   if (!sources.length) throw new Error('No encontré una fuente de datos en esa base. Comprueba que compartiste la base correcta con la conexión.');
   const details = await Promise.all(sources.map((source) => notion(`/data_sources/${source.id}`)));
