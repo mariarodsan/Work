@@ -450,8 +450,8 @@ function renderTaskChecklist(page) {
   const area = $('#taskChecklist');
   area.replaceChildren(elem('h3', '', 'Checklist de tareas'));
   const form = elem('div', 'task-add-form');
-  const title = document.createElement('input'); title.name = 'taskTitle'; title.placeholder = 'Añadir tarea'; title.required = true;
-  const date = document.createElement('input'); date.name = 'taskDate'; date.type = 'date'; date.required = true;
+  const title = document.createElement('input'); title.name = 'taskTitle'; title.placeholder = 'Añadir tarea';
+  const date = document.createElement('input'); date.name = 'taskDate'; date.type = 'date';
   const add = elem('button', 'button button-primary', 'Añadir'); add.type = 'button';
   add.addEventListener('click', async () => {
     const taskTitle = title.value.trim(); const taskDate = date.value;
